@@ -35,16 +35,47 @@ extension DatabaseReference: RealtimeObservable {}
 
 final class RealtimeUserService: AuthUserProtocol
 {
-    private init() {}
-    
-    static let shared = RealtimeUserService()
-    private let usersReference: DatabaseReference = {
+    private init()
+    {
         guard let databaseURL = FirebaseApp.app()?.options.databaseURL else {
             fatalError("DATABASE_URL missing from Firebase configuration")
         }
-        return Database.database(url: databaseURL).reference(withPath: "users")
-    }()
+        self.database = Database.database(url: databaseURL)
+        self.usersReference = database.reference(withPath: "users")
+
+        NetworkMonitor.shared.$isReachable
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] isReachable in
+                isReachable ? self?.goOnline() : self?.goOffline()
+            }
+            .store(in: &cancellables)
+    }
+
+    static let shared = RealtimeUserService()
+    private let database: Database
+    private let usersReference: DatabaseReference
     private var onDisconnectRefListener: DatabaseReference?
+    private var cancellables: Set<AnyCancellable> = []
+
+    /// - re-establish presence after connectivity is restored:
+    /// the onDisconnect handler is one-shot, so it must be re-registered on every reconnect
+    private func goOnline()
+    {
+        database.goOnline()
+        updateUserActiveStatus(isActive: true)
+        Task { [weak self] in
+            try? await self?.cancelOnDisconnect()
+            try? await self?.setupOnDisconnect()
+        }
+    }
+
+    /// - intentionally drop the connection so the server fires onDisconnect immediately
+    private func goOffline()
+    {
+        database.goOffline()
+    }
     
     /// - create user
     func createUser(user: User) {
