@@ -169,3 +169,7 @@
 /// A word starts either at the beginning of the name (startsWith) or right after
 /// a space (stringContains " word"). Plain string functions are used because
 /// Firestore's server-side regex validator rejects some RE2 constructs.
+
+//MARK: - [26]
+/// if last seen is fetched from Realtime database, it will be of type double
+/// if from Firestore it will be of type Date

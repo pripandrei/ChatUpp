@@ -71,7 +71,7 @@ final class RealtimeUserService: AuthUserProtocol
     {
         let userData: [String: Any] = [
             "is_active": false,
-            "last_seen": Date().timeIntervalSince1970
+            "last_seen": ServerValue.timestamp()
         ]
         do {
             guard let authUserID = authUser?.uid else {return}

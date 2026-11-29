@@ -84,10 +84,11 @@ class User: Object, Codable, Identifiable, @unchecked Sendable
         self.nickname = try container.decodeIfPresent(String.self, forKey: .nickname)
         self.isActive = try container.decodeIfPresent(Bool.self, forKey: .isActive)
         
-        /// if last seen is fetched from Realtime database, it will be of type double
-        /// if from Firestore it will be of type Date
+        // See FootNote.swift [26]
         if let timestamp = try? container.decodeIfPresent(Double.self, forKey: .lastSeen) {
-            self.lastSeen = Date(timeIntervalSince1970: timestamp)
+            /// ServerValue.timestamp() (written on disconnect) is in milliseconds, legacy values are in seconds
+            let seconds = timestamp > 100_000_000_000 ? timestamp / 1000 : timestamp
+            self.lastSeen = Date(timeIntervalSince1970: seconds)
         } else {
             self.lastSeen = try container.decodeIfPresent(Date.self, forKey: .lastSeen)
         }
