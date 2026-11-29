@@ -406,13 +406,29 @@ final class ChatRoomViewController: UIViewController
                 }
                 
                 self.dataSourceManager.configureSnapshot(animationType: updateType)
-                self.updateTopContentInsetToAnchorContentAtBottom()
+                
                 if isUpdateAnimationNone,
-                   !self.handleNewMessageDisplay()
+                   self.handleNewMessageDisplay()
                 {
-                    /// the newest cell couldn't be revealed (e.g. inserted
-                    /// below the viewport) - fall back to the bottom flight
-                    self.scrollToBottom()
+                    /// the entrance flow owns the flexible top inset update:
+                    /// shrinking it here (while the table still rests on the
+                    /// old, larger inset) pushes the minimum offset above the
+                    /// current offset, and the next layout pass clamps the
+                    /// offset instantly - an un-animated upward jump before
+                    /// the row's entrance (the inset lands instead inside
+                    /// `settleScrollAtNewestMessage`, exactly like the send
+                    /// path in `updateUIOnNewMessageCreation`)
+                }
+                else
+                {
+                    self.updateTopContentInsetToAnchorContentAtBottom()
+                    
+                    if isUpdateAnimationNone
+                    {
+                        /// the newest cell couldn't be revealed (e.g. inserted
+                        /// below the viewport) - fall back to the bottom flight
+                        self.scrollToBottom()
+                    }
                 }
                 
             }.store(in: &subscriptions)
