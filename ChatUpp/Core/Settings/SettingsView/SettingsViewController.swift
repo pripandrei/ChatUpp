@@ -205,6 +205,7 @@ extension SettingsViewController
             guard let self = self else {return}
             
             supplementaryView.setupAdditionalCredentialsConstraints()
+            supplementaryView.limitTextLabelsWidth()
             self.collectionViewListHeader = supplementaryView
             
             self.fillSupplementaryViewWithData()

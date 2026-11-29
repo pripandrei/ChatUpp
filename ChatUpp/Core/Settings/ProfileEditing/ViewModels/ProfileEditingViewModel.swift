@@ -122,11 +122,16 @@ extension ProfileEditingViewModel
     
     private func updateFirestoreUser() async throws
     {
+        var fieldsToRemove: [User.CodingKeys] = []
+        if userData.phone == nil { fieldsToRemove.append(.phoneNumber) }
+        if userData.nickname == nil { fieldsToRemove.append(.nickname) }
+
         try await FirestoreUserService.shared.updateUser(with: authUser.uid,
                                                          usingName: userData.name,
                                                          profilePhotoURL: imageSampleRepository?.imagePath(for: .original),
                                                          phoneNumber: userData.phone,
-                                                         nickname: userData.nickname)
+                                                         nickname: userData.nickname,
+                                                         fieldsToRemove: fieldsToRemove)
     }
 }
 

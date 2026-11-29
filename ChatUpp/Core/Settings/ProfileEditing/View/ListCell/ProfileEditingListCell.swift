@@ -11,11 +11,12 @@ import UIKit
 class ProfileEditingListCell: UICollectionViewListCell, UITextFieldDelegate
 {
     var textField: UITextField!
+    private var clearTextButton: UIButton!
 
     private var isNumericOnly = false
 
     var onTextChanged: ((String) -> Void)?
-    
+
     override func updateConfiguration(using state: UICellConfigurationState)
     {
         var newConfiguration = UIBackgroundConfiguration.listGroupedCell().updated(for: state)
@@ -27,25 +28,75 @@ class ProfileEditingListCell: UICollectionViewListCell, UITextFieldDelegate
     override init(frame: CGRect) {
         super.init(frame: frame)
         textField = makeTextField()
+        clearTextButton = makeClearTextButton()
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
+    override func layoutSubviews()
+    {
+        super.layoutSubviews()
+        layoutTextFieldAndClearButton()
+    }
+
+    private func layoutTextFieldAndClearButton()
+    {
+        let horizontalInset: CGFloat = 20
+        let buttonSize: CGFloat = 26
+        let showClearButton = textField.isFirstResponder
+
+        clearTextButton.isHidden = !showClearButton
+
+        // while editing, the field shrinks to leave room for the clear button
+        let textFieldTrailingInset = showClearButton ? horizontalInset + buttonSize + 10 : horizontalInset
+
+        textField.frame = CGRect(x: horizontalInset,
+                                 y: 0,
+                                 width: bounds.width - horizontalInset - textFieldTrailingInset,
+                                 height: bounds.height)
+
+        clearTextButton.frame = CGRect(x: bounds.width - horizontalInset - buttonSize,
+                                       y: (bounds.height - buttonSize) / 2,
+                                       width: buttonSize,
+                                       height: buttonSize)
+    }
+
     private func makeTextField() -> UITextField
     {
-        let frame = CGRect(
-            origin: CGPoint.zero,
-            size: CGSize(width: self.bounds.width, height: self.bounds.height)
-        )
-        let textfield = UITextField(frame: frame)
+        let textfield = UITextField()
         textfield.delegate = self
         textfield.textColor = ColorScheme.textFieldTextColor
-        textfield.layer.sublayerTransform = CATransform3DMakeTranslation(20, 0, 0)
         self.contentView.addSubview(textfield)
 
         return textfield
+    }
+
+    private func makeClearTextButton() -> UIButton
+    {
+        let button = UIButton(type: .system)
+        button.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+        button.tintColor = ColorScheme.textFieldPlaceholderColor
+        button.isHidden = true
+        button.addTarget(self, action: #selector(clearTextField), for: .touchUpInside)
+        self.contentView.addSubview(button)
+
+        return button
+    }
+
+    @objc private func clearTextField()
+    {
+        textField.text = ""
+        onTextChanged?("")
+    }
+
+    func textFieldDidBeginEditing(_ textField: UITextField) {
+        setNeedsLayout()
+    }
+
+    func textFieldDidEndEditing(_ textField: UITextField) {
+        setNeedsLayout()
     }
 
     func textField(_ textField: UITextField,

@@ -67,7 +67,8 @@ final class FirestoreUserService {
                     phoneNumber: String? = nil,
                     nickname: String? = nil,
                     onlineStatus: Bool? = nil,
-                    timestamp: Date? = nil) async throws
+                    timestamp: Date? = nil,
+                    fieldsToRemove: [User.CodingKeys] = []) async throws
     {
         var userData: [String: Any] = [:]
 
@@ -89,7 +90,10 @@ final class FirestoreUserService {
         if let timestamp = timestamp {
             userData[User.CodingKeys.lastSeen.rawValue] = timestamp
         }
-        
+        for field in fieldsToRemove {
+            userData[field.rawValue] = FieldValue.delete()
+        }
+
         try await userDocument(userID: userID).setData(userData, merge: true)
     }
 

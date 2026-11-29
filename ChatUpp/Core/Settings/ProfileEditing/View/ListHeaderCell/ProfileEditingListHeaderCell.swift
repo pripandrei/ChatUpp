@@ -64,6 +64,10 @@ class ProfileEditingListHeaderCell: UICollectionViewListCell {
         name.translatesAutoresizingMaskIntoConstraints = false
         return name
     }()
+
+    private var nameLabelEdgeConstraints: [NSLayoutConstraint] = []
+    private var credentialsEdgeConstraints: [NSLayoutConstraint] = []
+    private var hasLimitedTextLabelsWidth = false
     
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -91,20 +95,45 @@ class ProfileEditingListHeaderCell: UICollectionViewListCell {
     }
     
     func setupNameConstraints() {
+        let leading = nameLabel.leadingAnchor.constraint(equalTo: leadingAnchor)
+        let trailing = nameLabel.trailingAnchor.constraint(equalTo: trailingAnchor)
+        nameLabelEdgeConstraints = [leading, trailing]
+
         NSLayoutConstraint.activate([
-            nameLabel.leadingAnchor.constraint(equalTo: leadingAnchor),
-            nameLabel.trailingAnchor.constraint(equalTo: trailingAnchor),
+            leading,
+            trailing,
             nameLabel.heightAnchor.constraint(equalToConstant: 30),
         ])
     }
-    
+
     func setupAdditionalCredentialsConstraints() {
         stackView.addArrangedSubview(additionalCredentials)
-        
+
+        let leading = additionalCredentials.leadingAnchor.constraint(equalTo: leadingAnchor)
+        let trailing = additionalCredentials.trailingAnchor.constraint(equalTo: trailingAnchor)
+        credentialsEdgeConstraints = [leading, trailing]
+
         NSLayoutConstraint.activate([
-            additionalCredentials.leadingAnchor.constraint(equalTo: leadingAnchor),
-            additionalCredentials.trailingAnchor.constraint(equalTo: trailingAnchor),
+            leading,
+            trailing,
             additionalCredentials.heightAnchor.constraint(equalToConstant: 20),
+        ])
+    }
+
+    /// Used by Settings: keeps name & credentials text within 70% of screen width, centered
+    func limitTextLabelsWidth()
+    {
+        guard !hasLimitedTextLabelsWidth else {return}
+        hasLimitedTextLabelsWidth = true
+
+        NSLayoutConstraint.deactivate(nameLabelEdgeConstraints + credentialsEdgeConstraints)
+
+        let textWidth = UIScreen.main.bounds.width * 0.7
+        NSLayoutConstraint.activate([
+            nameLabel.widthAnchor.constraint(equalToConstant: textWidth),
+            nameLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
+            additionalCredentials.widthAnchor.constraint(equalToConstant: textWidth),
+            additionalCredentials.centerXAnchor.constraint(equalTo: centerXAnchor),
         ])
     }
     
