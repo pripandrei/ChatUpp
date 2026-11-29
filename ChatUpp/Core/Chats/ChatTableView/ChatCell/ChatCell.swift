@@ -23,6 +23,7 @@ class ChatCell: UITableViewCell
     private var onlineStatusCircleView = UIView()
     private var onlineStatusBorderView = UIView()
     private var seenStatusMark: YYLabel = YYLabel()
+    private var separatorView = UIView()
     
     private var subscriptions = Set<AnyCancellable>()
     
@@ -359,7 +360,8 @@ extension ChatCell {
             profileImage,
             dateLable,
             seenStatusMark,
-            onlineStatusBorderView
+            onlineStatusBorderView,
+            separatorView
         )
         
         setupProfileImage()
@@ -369,9 +371,23 @@ extension ChatCell {
         setupUnreadMessagesCountLabel()
         createOnlineStatusView()
         setupSeenStatusMark()
+        setupSeparatorView()
 //        Utilities.initiateSkeletonAnimation(for: self)
     }
-    
+
+    private func setupSeparatorView()
+    {
+        separatorView.backgroundColor = ColorScheme.separatorIndicatorColor.withAlphaComponent(0.4)
+        separatorView.translatesAutoresizingMaskIntoConstraints = false
+
+        NSLayoutConstraint.activate([
+            separatorView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 81),
+            separatorView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            separatorView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            separatorView.heightAnchor.constraint(equalToConstant: 1.0 / UIScreen.main.scale)
+        ])
+    }
+
     private func createOnlineStatusView()
     {
         onlineStatusBorderView.addSubview(onlineStatusCircleView)
