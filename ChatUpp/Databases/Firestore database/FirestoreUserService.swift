@@ -92,6 +92,13 @@ final class FirestoreUserService {
         
         try await userDocument(userID: userID).setData(userData, merge: true)
     }
+
+    func removeNickname(from userID: String) async throws
+    {
+        try await userDocument(userID: userID).updateData([
+            User.CodingKeys.nickname.rawValue: FieldValue.delete()
+        ])
+    }
     
     // MARK: - GET USER FROM DB
     

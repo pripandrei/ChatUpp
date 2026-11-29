@@ -11,7 +11,9 @@ import UIKit
 class ProfileEditingListCell: UICollectionViewListCell, UITextFieldDelegate
 {
     var textField: UITextField!
-    
+
+    private var isNumericOnly = false
+
     var onTextChanged: ((String) -> Void)?
     
     override func updateConfiguration(using state: UICellConfigurationState)
@@ -50,10 +52,31 @@ class ProfileEditingListCell: UICollectionViewListCell, UITextFieldDelegate
                    shouldChangeCharactersIn range: NSRange,
                    replacementString string: String) -> Bool
     {
+        if isNumericOnly && !isValidNumericReplacement(string, in: textField, range: range)
+        {
+            return false
+        }
+
         if let text = textField.text as NSString?
         {
             let updatedText = text.replacingCharacters(in: range, with: string)
             onTextChanged?(updatedText as String)
+        }
+        return true
+    }
+
+    private func isValidNumericReplacement(_ replacement: String,
+                                           in textField: UITextField,
+                                           range: NSRange) -> Bool
+    {
+        let allowedCharacters = CharacterSet(charactersIn: "0123456789")
+        guard replacement.rangeOfCharacter(from: allowedCharacters.inverted) == nil else {return false}
+
+        // allow a single "+" only as the very first character
+        if replacement.contains("+")
+        {
+            let isAtStart = range.location == 0 && (textField.text?.isEmpty ?? true)
+            return isAtStart && replacement == "+"
         }
         return true
     }
@@ -74,21 +97,21 @@ class ProfileEditingListCell: UICollectionViewListCell, UITextFieldDelegate
                        placeholder: ProfileEditingViewModel.ProfileEditingItemsPlaceholder)
     {
         textField.attributedPlaceholder = createAttributedPlaceholder(with: placeholder.rawValue)
+        isNumericOnly = placeholder == .phone
         
-        if let textFieldText
-        {
-            textField.attributedText = createAttributedText(with: textFieldText)
-        }
+        if let textFieldText { textField.attributedText = createAttributedText(with: textFieldText) }
         
-        if placeholder == .username
-        {
+        switch placeholder {
+        case .phone: textField.keyboardType = .numberPad
+        case .username:
             textField.isUserInteractionEnabled = false
             accessories = [
-                .disclosureIndicator(displayed: .always, options: .init(isHidden: false,
-                                                                        reservedLayoutWidth: .custom(30), tintColor: .systemGray))
-            ]
-        } else {
-            accessories.removeAll() 
+                .disclosureIndicator(displayed: .always,
+                                     options: .init(isHidden: false,
+                                                    reservedLayoutWidth: .custom(30),
+                                                    tintColor: .systemGray))]
+        default:
+            accessories.removeAll();
             textField.isUserInteractionEnabled = true
         }
     }

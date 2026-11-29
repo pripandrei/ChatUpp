@@ -77,7 +77,7 @@ extension NicknameUpdateScreen
         switch viewModel.nicknameValidationStatus
         {
         case .invalid, .isShort, .isTaken: return .red
-        case .isAvailable(name: _): return .green
+        case .isAvailable(name: _), .removed: return .green
         default: return .primary
         }
     }

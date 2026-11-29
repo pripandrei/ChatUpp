@@ -51,15 +51,15 @@ final class ProfileEditingViewModel
     
     func updateUsername(_ username: String)
     {
-        userData.nickname = username
+        userData.nickname = username.isEmpty ? nil : username
     }
     
     func applyTitle(title: String, toItem item: Int)
     {
         switch item {
         case 0: userData.name = title.isEmpty ? nil : title
-        case 1: userData.phone = title
-        case 2: userData.nickname = title
+        case 1: userData.phone = title.isEmpty ? nil : title
+        case 2: userData.nickname = title.isEmpty ? nil : title
         default:break
         }
     }

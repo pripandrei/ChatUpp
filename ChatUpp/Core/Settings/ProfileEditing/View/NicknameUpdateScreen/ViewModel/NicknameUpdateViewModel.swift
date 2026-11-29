@@ -84,7 +84,13 @@ final class NicknameUpdateViewModel
     func checkIfNicknameIsValid()
     {
         updateNicknameCuttingSpace()
-        
+
+        if updatedNickname.isEmpty
+        {
+            nicknameValidationStatus = initialNickname.isEmpty ? .initial : .removed
+            return
+        }
+
         if updatedNickname.contains("__")
         {
             nicknameValidationStatus = .invalid
@@ -141,6 +147,15 @@ final class NicknameUpdateViewModel
         let realmUser = RealmDatabase.shared.retrieveSingleObject(ofType: User.self,
                                                                   primaryKey: userID) else {return}
 
+        if updatedNickname.isEmpty
+        {
+            RealmDatabase.shared.update(object: realmUser) { dbUser in
+                dbUser.nickname = nil
+            }
+            try await FirestoreUserService.shared.removeNickname(from: userID)
+            return
+        }
+
         RealmDatabase.shared.update(object: realmUser) { dbUser in
             dbUser.nickname = self.updatedNickname
         }
@@ -159,7 +174,8 @@ extension NicknameUpdateViewModel
         case isShort
         case invalid
         case initial
-        
+        case removed
+
         var statusTitle: String
         {
             switch self
@@ -168,15 +184,16 @@ extension NicknameUpdateViewModel
             case .isTaken: return "This nickname is already taken"
             case .isShort: return "Nickname must have at least 5 characters"
             case .invalid: return "Sorry, this nickname is invalid"
+            case .removed: return "Nickname will be removed"
             default: return ""
             }
         }
-        
+
         var isValid: Bool
         {
             switch self
             {
-            case .isAvailable: return true
+            case .isAvailable, .removed: return true
             default: return false
             }
         }
