@@ -195,7 +195,10 @@ class MainCoordinator: Coordinator, SwiftUI.ObservableObject
         hostingController.title = "Chat wallpaper"
         hostingController.view.backgroundColor = .clear
         hostingController.hidesBottomBarWhenPushed = true
-        
+
+        // The settings stack's bar is hidden while Settings is on top;
+        // the theme screen needs it visible.
+        tabBar.settingsNavigationController?.setNavigationBarHidden(false, animated: false)
         tabBar.settingsNavigationController?.pushViewController(hostingController, animated: true)
     }
     

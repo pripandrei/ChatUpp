@@ -42,6 +42,7 @@ class SettingsViewController: UIViewController, UICollectionViewDelegate
 
         NavigationBarAppearance.resetScrollEdgeAppearance()
         navigationController?.navigationBar.scrollEdgeAppearance = nil
+        navigationController?.setNavigationBarHidden(true, animated: animated)
     }
 
     deinit {
