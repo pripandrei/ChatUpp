@@ -25,6 +25,8 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
     private(set) var messageClusterRepository: MessageClusterRepository = .init()
     
     private(set) var conversation        : Chat?
+    private(set) var chatID              : String?
+    private(set) var isChatDeleted       : Bool = false
     private(set) var participant         : User?
     private(set) var authUser            : AuthenticatedUserData = (try! AuthenticationManager.shared.getAuthenticatedUser())
     private(set) var lastPaginatedMessage: Message?
@@ -152,6 +154,7 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
     init(conversation: Chat)
     {
         self.conversation = conversation
+        self.chatID = conversation.id
         self.unseenMessagesCount = conversation.getParticipant(byID: authUser.uid)?.unseenMessagesCount ?? 0
         self.setupServices(using: conversation)
         if !conversation.isGroup {
@@ -201,7 +204,7 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
     
     func addListeners()
     {
-        guard conversation?.realm != nil else {return}
+        guard !isChatDeleted, conversation?.realm != nil else {return}
         
         observeParticipantChanges()
          
@@ -241,6 +244,23 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
             subscriber.cancel()
         }
         cancellables.removeAll()
+    }
+    
+    /// Prepares the view model for its chat being deleted (e.g. the other
+    /// participant deleted the conversation): stops all listeners and drops
+    /// every live Realm reference before the local data is removed.
+    func prepareForChatDeletion()
+    {
+        isChatDeleted = true
+        setupConversationTask?.cancel()
+        setupConversationTask = nil
+        removeAllListeners()
+        realmService = nil
+        firestoreService = nil
+        messageListenerService = nil
+        remoteMessagePaginator = nil
+        conversation = nil
+        participant = nil
     }
  
     func resetCurrentReplyMessageIfNeeded() {
@@ -341,6 +361,7 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         guard let chat = createChat() else {return}
         
         self.conversation = chat
+        self.chatID = chat.id
         
         setupServices(using: chat)
         
@@ -718,6 +739,7 @@ extension ChatRoomViewModel
     @MainActor
     private func initializeWithRemoteData() async
     {
+        guard !isChatDeleted else { return }
         do {
             let messages = try await fetchConversationMessages()
             
@@ -742,6 +764,7 @@ extension ChatRoomViewModel
     
     private func initializeWithLocalData()
     {
+        guard !isChatDeleted else { return }
         defer { conversationInitializationStatus = .finished }
         
         var messages = prepareMessagesForConversationInitialization()
@@ -791,6 +814,7 @@ extension ChatRoomViewModel
     
     func paginateAdditionalLocalMessages(ascending: Bool) -> Bool
     {
+        guard !isChatDeleted else { return false }
         guard conversation?.realm != nil else {return false} // if group chat that we are not member of is opened
         guard !shouldFetchNewMessages else {return false}
         var paginatedMessages = prepareAdditionalMessagesForConversation(ascending: ascending)
@@ -902,7 +926,7 @@ extension ChatRoomViewModel
     
     private func validateMessagesForDeletion(_ messages: [Message])
     {
-        guard let chatID = conversation?.id else {return}
+        guard !isChatDeleted, let chatID = conversation?.id else {return}
         let messageIDs = messages.map { $0.id }
         
         Task { @MainActor in
@@ -1049,6 +1073,8 @@ extension ChatRoomViewModel
 {
     private func processMessageChanges(_ messagesTypes: [DatabaseChangedObject<Message>]) async
     {
+        guard !isChatDeleted else { return }
+        
         // Group messages by change type
         let groupedMessages = Dictionary(grouping: messagesTypes) { $0.changeType }
         
@@ -1095,7 +1121,7 @@ extension ChatRoomViewModel
     @MainActor
     private func handleAddedMessages(_ messages: [Message], withInsertion insert: Bool = false) async
     {
-        guard !messages.isEmpty else {return}
+        guard !isChatDeleted, !messages.isEmpty else {return}
         
         let sortedMessages = messages.sorted(by: { $0.timestamp < $1.timestamp } )
         var newMessages = [Message]()
@@ -1152,7 +1178,7 @@ extension ChatRoomViewModel
     @MainActor
     private func handleRemovedMessages(_ messages: [Message])
     {
-        guard !messages.isEmpty else { return }
+        guard !isChatDeleted, !messages.isEmpty else { return }
         
         for message in messages
         {
@@ -1205,7 +1231,7 @@ extension ChatRoomViewModel
     @MainActor
     func handleModifiedMessage(_ messages: [Message])
     {
-        guard !messages.isEmpty else {return}
+        guard !isChatDeleted, !messages.isEmpty else {return}
         
         /// Message update is handled from within cell
         RealmDatabase.shared.add(objects: messages)
@@ -1214,6 +1240,7 @@ extension ChatRoomViewModel
     @MainActor
     private func fetchMessagesMetadata(_ messages: Set<Message>) async
     {
+        guard !isChatDeleted else { return }
         await withTaskGroup(of: Void.self) { group in
             for message in messages {
                 metadataTasks(for: message).forEach { task in
@@ -1272,10 +1299,11 @@ extension ChatRoomViewModel
     @MainActor
     private func updateMessageReplyToID(_ messageID: String) async
     {
+        guard let chatID = conversation?.id else { return }
         do {
             try await FirebaseChatService.shared.updateMessageReplyToID(
                 messageID,
-                chatID: conversation!.id)
+                chatID: chatID)
         } catch {
             print("Error while updating MessageReplyToID \(error)")
         }
@@ -1333,9 +1361,12 @@ extension ChatRoomViewModel
     @MainActor
     private func fetchMessage(withID messageID: String) async throws -> Message
     {
+        guard let chatID = conversation?.id else {
+            throw ChatUnwrappingError.chatIsNil
+        }
         let message = try await FirebaseChatService.shared.fetchMessage(
             messageID: messageID,
-            from: conversation!.id
+            from: chatID
         )
         return message
     }

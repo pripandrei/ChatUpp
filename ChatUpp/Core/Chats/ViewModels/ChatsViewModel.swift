@@ -146,6 +146,29 @@ extension ChatsViewModel
     }
     
     private func deleteRealmChat(_ chat: Chat) {
+        guard !chat.isInvalidated else { return }
+        
+        let messages = Array(chat.conversationMessages)
+        let chatID = chat.id
+        
+        guard ChatRoomSessionManager.activeChatID == chatID else {
+            deleteChatData(chat: chat, messages: messages)
+            return
+        }
+        
+        /// The room is open: close it first and remove the local data only
+        /// after the pop animation has finished, so the outgoing room never
+        /// reads invalidated Realm objects while it is still on screen.
+        ChatRoomSessionManager.notifyChatDeletion(chatID: chatID)
+        executeAfter(seconds: 0.5) { [weak self] in
+            self?.deleteChatData(chat: chat, messages: messages)
+        }
+    }
+    
+    private func deleteChatData(chat: Chat, messages: [Message])
+    {
+        guard !chat.isInvalidated else { return }
+        RealmDatabase.shared.delete(objects: messages.filter { !$0.isInvalidated })
         RealmDatabase.shared.delete(objects: [chat])
     }
     
@@ -257,18 +280,20 @@ extension ChatsViewModel {
        {
            guard let chat = retrieveChatFromRealm(chat) else {return}
            
-           guard let cellVM = findCellViewModel(containing: chat),
-                 let viewModelIndex = findIndex(of: cellVM) else { return }
-           
-           if let unreadMessagesCount = cellVM.unreadMessageCount,
-              unreadMessagesCount > 0
+           if let cellVM = findCellViewModel(containing: chat),
+              let viewModelIndex = findIndex(of: cellVM)
            {
-               ChatManager.shared.decrementUnseenMessageCount(by: unreadMessagesCount)
+               if let unreadMessagesCount = cellVM.unreadMessageCount,
+                  unreadMessagesCount > 0
+               {
+                   ChatManager.shared.decrementUnseenMessageCount(by: unreadMessagesCount)
+               }
+               
+               cellVM.invalidateSelf()
+               self.cellViewModels.remove(at: viewModelIndex)
+               self.chatModificationType = .removed(position: viewModelIndex)
            }
            
-           cellVM.invalidateSelf()
-           self.cellViewModels.remove(at: viewModelIndex)
-           self.chatModificationType = .removed(position: viewModelIndex)
            self.deleteRealmChat(chat)
        }
 }

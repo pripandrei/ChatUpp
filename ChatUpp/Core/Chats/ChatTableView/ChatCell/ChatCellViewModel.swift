@@ -722,6 +722,11 @@ extension ChatCellViewModel
 class ChatRoomSessionManager
 {
     static var activeChatID: String? = nil
+    static let chatDeletionSubject = PassthroughSubject<String, Never>()
+    
+    static func notifyChatDeletion(chatID: String) {
+        chatDeletionSubject.send(chatID)
+    }
 }
 
 

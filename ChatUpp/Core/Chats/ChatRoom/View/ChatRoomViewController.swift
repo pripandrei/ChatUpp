@@ -244,6 +244,8 @@ final class ChatRoomViewController: UIViewController
     
     private func finalizeConversationSetup()
     {
+        /// the chat was deleted while the room was still loading
+        guard !viewModel.isChatDeleted else { return }
         /// only ever run once (see note on `didFinalizeConversationSetup`)
         guard !didFinalizeConversationSetup else { return }
         didFinalizeConversationSetup = true
@@ -303,6 +305,11 @@ final class ChatRoomViewController: UIViewController
     
     private func setupBinding()
     {
+        ChatRoomSessionManager.chatDeletionSubject
+            .sink { [weak self] chatID in
+                self?.handleChatDeletion(chatID)
+            }.store(in: &subscriptions)
+        
         rootView.onInputBarHeaderHeightChange = { [weak self] in
             self?.updateTableLayoutAlongsideInputBarHeader(animated: true)
         }
@@ -559,10 +566,30 @@ final class ChatRoomViewController: UIViewController
     {
         NotificationCenter.default.removeObserver(self)
         viewModel.removeAllListeners()
-        dataSourceManager.cleanup()
+        dataSourceManager?.cleanup()
         CacheManager.shared.clear()
         ChatRoomSessionManager.activeChatID = nil
         AudioSessionManager.shared.cleanupPlaybackMetaData()
+    }
+    
+    /// The chat was deleted remotely (the other participant removed the
+    /// conversation) while this room is open: tear the room down before the
+    /// local chat data is removed, otherwise every access to the invalidated
+    /// Realm objects crashes.
+    private func handleChatDeletion(_ chatID: String)
+    {
+        guard viewModel.chatID == chatID else { return }
+        
+        /// The local chat data is removed only after the pop animation
+        /// finishes (see `ChatsViewModel.deleteRealmChat`), so the outgoing
+        /// room can keep its current snapshot on screen while it slides away.
+        viewModel.prepareForChatDeletion()
+        subscriptions.forEach { $0.cancel() }
+        subscriptions.removeAll()
+        ChatRoomSessionManager.activeChatID = nil
+        
+        let navController = navigationController ?? Utilities.windowRoot?.navigationController
+        navController?.popToRootViewController(animated: true)
     }
     
     @objc private func dismissInputBarView()
@@ -1102,6 +1129,8 @@ extension ChatRoomViewController
     
     private func updateMessageSeenStatusIfNeeded(_ messageIndexPath: IndexPath)
     {
+        guard !viewModel.isChatDeleted else { return }
+        
         if let lastIndexPath = pendingIndexPathForSeenStatusCheck,
            !isNewer(messageIndexPath, than: lastIndexPath) {
             return
@@ -1794,7 +1823,9 @@ extension ChatRoomViewController: UITableViewDelegate
     {
         /// while the skeleton placeholder rows are up, `messageClusters` is still
         /// empty, so the header must not try to read a section date from it
-        guard viewModel.conversationInitializationStatus != .inProgress,
+        guard !viewModel.isChatDeleted,
+              viewModel.messageClusterRepository.messageClusters.indices.contains(section),
+              viewModel.conversationInitializationStatus != .inProgress,
               let headerView = tableView.dequeueReusableHeaderFooterView(withIdentifier: ReuseIdentifire.HeaderFooter.footer.identifire) as? SectionDateHeaderView else { return nil }
         
         let dateForSection = viewModel.messageClusterRepository.messageClusters[section].date.formattedAsRelativeDayLabel()
