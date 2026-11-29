@@ -151,7 +151,7 @@ extension SettingsViewController
         let layout = UICollectionViewCompositionalLayout.list(using: configuration)
         let collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         collectionView.delegate = self
-        
+        collectionView.contentInset.top = 25
         return collectionView
     }
     
