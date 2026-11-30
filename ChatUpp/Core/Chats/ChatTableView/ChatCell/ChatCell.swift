@@ -27,6 +27,8 @@ class ChatCell: UITableViewCell
     
     private var subscriptions = Set<AnyCancellable>()
     
+    private var traillingItemsConstant: CGFloat = -17.0
+    
     //MARK: - LIFECYCLE
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -382,7 +384,7 @@ extension ChatCell {
 
         NSLayoutConstraint.activate([
             separatorView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 81),
-            separatorView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            separatorView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -17),
             separatorView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             separatorView.heightAnchor.constraint(equalToConstant: 1.0 / UIScreen.main.scale)
         ])
@@ -428,8 +430,10 @@ extension ChatCell {
         unreadMessagesBadgeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         
         NSLayoutConstraint.activate([
-            unreadMessagesBadgeLabel.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -10),
-            unreadMessagesBadgeLabel.bottomAnchor.constraint(equalTo: self.bottomAnchor, constant: -12),
+            unreadMessagesBadgeLabel.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: traillingItemsConstant),
+//            unreadMessagesBadgeLabel.bottomAnchor.constraint(equalTo: self.bottomAnchor, constant: -12),
+            unreadMessagesBadgeLabel.topAnchor.constraint(equalTo: dateLable.bottomAnchor,
+                                                          constant: 12),
         ])
     }
     
@@ -452,10 +456,11 @@ extension ChatCell {
     private func configureMessageLableConstraints() {
         messageLable.translatesAutoresizingMaskIntoConstraints = false
         
-        let messageLableTrailingToParent = messageLable.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -15)
+        let messageLableTrailingToParent = messageLable.trailingAnchor.constraint(equalTo: self.trailingAnchor,
+                                                                                  constant: traillingItemsConstant)
         messageLableTrailingToParent.priority = .defaultHigh
         
-        self.messageLableTrailingToBadgeCounter = messageLable.trailingAnchor.constraint(equalTo: unreadMessagesBadgeLabel.leadingAnchor, constant: -5)
+        self.messageLableTrailingToBadgeCounter = messageLable.trailingAnchor.constraint(equalTo: unreadMessagesBadgeLabel.leadingAnchor, constant: -10)
         
         messageLable.setContentHuggingPriority(.defaultLow, for: .horizontal)
         messageLable.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -539,7 +544,7 @@ extension ChatCell {
         
         NSLayoutConstraint.activate([
             dateLable.topAnchor.constraint(equalTo: self.topAnchor, constant: 8),
-            dateLable.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -10),
+            dateLable.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: traillingItemsConstant),
 //            dateLable.leadingAnchor.constraint(equalTo: messageLable.trailingAnchor, constant: 6),
 //            dateLable.heightAnchor.constraint(equalTo: self.heightAnchor, multiplier: 0.25)
         ])
