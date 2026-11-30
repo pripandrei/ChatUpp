@@ -1204,7 +1204,13 @@ extension ChatRoomViewModel
                     await firestoreService?.updateRecentMessageFromFirestoreChat(messageID: recentMessageID)
                 }
                 
-                if let lastClusterIndex = messageClusterRepository.messageClusters.indices.last,
+                /// Sender avatars are rendered only in group chats (see
+                /// MessageLayoutManager). In a private chat the surviving
+                /// newest cell must not be force-shown an avatar: the private
+                /// layout has no avatar size, so the stray avatar image ends
+                /// up rendered over the newest message.
+                if conversation?.isGroup == true,
+                   let lastClusterIndex = messageClusterRepository.messageClusters.indices.last,
                    let lastItemIndex = messageClusterRepository.messageClusters[lastClusterIndex].items.indices.last
                 {
                     messageClusterRepository.messageClusters[lastClusterIndex].items[lastItemIndex].toggleVisibilityOfSenderAvatar(true)
