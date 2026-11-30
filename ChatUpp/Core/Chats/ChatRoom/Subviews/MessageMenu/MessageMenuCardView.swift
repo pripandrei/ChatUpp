@@ -18,13 +18,18 @@ import UIKit
 /// the only hierarchy through which the glass receives touch events.
 final class MessageMenuCardView: UIView
 {
-    static let rowHeight: CGFloat = 48.0
+    static let rowHeight: CGFloat = 45.6
     static let cornerRadius: CGFloat = 26.0
     private static let separatorHeight: CGFloat = 0.5
     /// Space above the first and below the last row inside the card.
-    private static let verticalPadding: CGFloat = 12.0
+    private static let verticalPadding: CGFloat = 9
+    /// Leading/trailing inset. Geometric equality with the top/bottom gap
+    /// (verticalPadding + (rowHeight - iconSlot) / 2 = 22.8) still reads
+    /// optically short, because SF Symbol glyphs and text caps don't fill
+    /// their layout boxes - so this is tuned by eye instead.
+    private static let horizontalPadding: CGFloat = 27.8
     /// min / max card width the title measurement can land between
-    static let minimalWidth: CGFloat = 272.0
+    static let minimalWidth: CGFloat = 230.0
 
     /// Invoked every time one of the rows completes its action; the
     /// presenter uses it to dismiss the overlay.
@@ -75,7 +80,7 @@ final class MessageMenuCardView: UIView
     /// and the separators between groups.
     static func preferredSize(for optionGroups: [[MessageMenuOption]]) -> CGSize
     {
-        let font = UIFont.systemFont(ofSize: 18)
+        let font = UIFont.systemFont(ofSize: 17)
 
         var rowCount = 0
         var maxTitleWidth: CGFloat = 0
@@ -90,9 +95,10 @@ final class MessageMenuCardView: UIView
             }
         }
 
-        // 26pt leading icon inset + 24pt icon slot + gap + trailing inset
-        let contentWidth = 26.0 + 24.0 + 14.0 + maxTitleWidth + 28.0
-        let width = min(320.0, max(Self.minimalWidth, contentWidth))
+        // horizontal padding + icon slot + gap + title + horizontal padding
+        let contentWidth = Self.horizontalPadding + MenuRowView.iconSlot + 10.5 + maxTitleWidth
+            + Self.horizontalPadding
+        let width = min(240.0, max(Self.minimalWidth, contentWidth))
         let height = CGFloat(rowCount) * rowHeight
             + CGFloat(max(optionGroups.count - 1, 0)) * separatorHeight
             + 2 * Self.verticalPadding
@@ -171,7 +177,10 @@ final class MessageMenuCardView: UIView
             }
             for option in group
             {
-                let row = MenuRowView(option: option, rowHeight: Self.rowHeight)
+                let row = MenuRowView(option: option,
+                                      rowHeight: Self.rowHeight,
+                                      horizontalPadding: Self.horizontalPadding,
+                                      highlightInset: Self.verticalPadding + 1)
                 row.onRowTapped = { [weak self] in
                     guard let self else { return }
                     self.onSelectionHandled?()
