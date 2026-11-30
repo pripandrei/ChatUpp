@@ -50,17 +50,19 @@ final class InputBarTextViewDelegate: NSObject, UITextViewDelegate
         // new line will not occur and height will not change
         // so we need to calculate height ourselves using calculateTextViewFrameSize
         let textViewFrameSize = calculateTextViewFrameSize(textView)
-        var numberOfLines     = Int(textViewFrameSize.height / textView.font!.lineHeight)
-        
+        var numberOfLines     = numberOfLines(in: textView, fittingSize: textViewFrameSize)
+
         guard numberOfLines != self.messageTextViewNumberOfLines || _invalidateTextViewSize == true
         else {return}
-        
+
         // in case user paste text that exceeds 5 lines
         if numberOfLines > 4
         {
-            let initialTextViewHeight   = 31.0
+            let singleLineHeight        = textView.textContainerInset.top
+                                          + textView.textContainerInset.bottom
+                                          + textView.font!.lineHeight
             numberOfLines               = 5
-            let hightConstraintConstant = initialTextViewHeight + (textView.font!.lineHeight * CGFloat(numberOfLines - 1))
+            let hightConstraintConstant = singleLineHeight + (textView.font!.lineHeight * CGFloat(numberOfLines - 1))
             
             animateTextViewHeightChange(height: hightConstraintConstant)
             lineNumberModificationSubject.send((numberOfLines, messageTextViewNumberOfLines))
@@ -91,7 +93,18 @@ extension InputBarTextViewDelegate
     func getNumberOfLines(from textView: UITextView) -> Int
     {
         let textViewFrameSize = calculateTextViewFrameSize(textView)
-        return Int(textViewFrameSize.height / textView.font!.lineHeight)
+        return numberOfLines(in: textView, fittingSize: textViewFrameSize)
+    }
+
+    /// line count derived from the content height alone (vertical insets
+    /// excluded), rounded so sub-pixel `sizeThatFits` deviations can't
+    /// shift the count
+    private func numberOfLines(in textView: UITextView, fittingSize size: CGSize) -> Int
+    {
+        let contentHeight = size.height
+                              - textView.textContainerInset.top
+                              - textView.textContainerInset.bottom
+        return Int((contentHeight / textView.font!.lineHeight).rounded())
     }
     
     func updateLinesNumber(_ number: Int) {

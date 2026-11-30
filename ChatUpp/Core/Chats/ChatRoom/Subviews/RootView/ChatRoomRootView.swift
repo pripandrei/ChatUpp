@@ -21,12 +21,14 @@ final class ChatRoomRootView: UIView
     private var sendMessageButtonPropertyAnimator: UIViewPropertyAnimator?
     
     private let inputBarViewsTopConstraintConstant: CGFloat = 7.0
-    private let inputBarButtonsSize: CGFloat = 36
+    private let inputBarButtonsSize: CGFloat = 39.6
     
     private(set) var inputBarHeader          : InputBarHeaderView?
     private(set) var inputBarBottomConstraint: NSLayoutConstraint!
     private(set) var textViewHeightConstraint: NSLayoutConstraint!
-    private(set) var textViewLeadingConstraint: NSLayoutConstraint!
+    private(set) var inputBarStackView: UIStackView!
+    private(set) var inputBarStackLeadingConstraint: NSLayoutConstraint!
+    private(set) var actionButtonsContainer: UIView!
     private var greetingViewCenterYConstraint: NSLayoutConstraint?
     private var cancelButtonCenterXConstraint: NSLayoutConstraint?
     private(set) var stickerCollectionViewTopConstraint: NSLayoutConstraint?
@@ -99,12 +101,15 @@ final class ChatRoomRootView: UIView
         
         messageTextView.layer.cornerRadius                        = 15
         messageTextView.font                                      = UIFont(name: "HelveticaNeue", size: 17)
-        
-        let topInset = messageTextView.textContainerInset.top
-        let bottomInset = messageTextView.textContainerInset.bottom
-        messageTextView.textContainerInset                        = .init(top: topInset,
+
+        /// symmetric vertical insets center a single line of text vertically
+        /// and make the 1-line `sizeThatFits` height equal the height
+        /// constraint, so collapsing back to one line restores the
+        /// original height instead of shrinking below it
+        let verticalInset = (inputBarButtonsSize - (messageTextView.font?.lineHeight ?? 0)) / 2
+        messageTextView.textContainerInset                        = .init(top: verticalInset,
                                                                           left: 7,
-                                                                          bottom: bottomInset,
+                                                                          bottom: verticalInset,
                                                                           right: 50)
         messageTextView.textColor                                 = ColorScheme.textFieldTextColor
         messageTextView.isScrollEnabled                           = true
@@ -310,8 +315,8 @@ final class ChatRoomRootView: UIView
         
         scrollToBottomBtnBottomConstraint          = scrollBadgeButton.bottomAnchor.constraint(equalTo: inputBarContainer.topAnchor, constant: -10)
         scrollToBottomBtnBottomConstraint.isActive = true
-        
-        scrollBadgeButton.trailingAnchor.constraint(equalTo: inputBarContainer.trailingAnchor, constant: -10).isActive = true
+
+        scrollBadgeButton.centerXAnchor.constraint(equalTo: actionButtonsContainer.centerXAnchor).isActive = true
         scrollBadgeButton.heightAnchor.constraint(equalToConstant: inputBarButtonsSize).isActive                                        = true
         scrollBadgeButton.widthAnchor.constraint(equalToConstant: inputBarButtonsSize).isActive                                         = true
     }
@@ -368,9 +373,9 @@ final class ChatRoomRootView: UIView
         setupTableViewConstraints()
         setupInputBarContainerConstraints()
         setupMessageTextViewConstraints()
+        setupInputBarStackView()
         setupSendMessageBtnConstraints()
         setupAudioRecordButtonConstraints()
-        setupAddPictureButtonConstrains()
         setupSendEditMessageButtonConstraints()
         setupScrollToBottomBtn()
         setupUnseenMessageCounterBadgeConstraints()
@@ -671,8 +676,8 @@ extension ChatRoomRootView
     {
         UIView.animate(withDuration: 0.3, delay: 0.0, options: [.curveEaseOut])
         {
-            self.textViewLeadingConstraint.constant = animationState == .creation ? 8 : 48
-            self.addPictureButton.transform = animationState == .creation ? .init(translationX: -30, y: 0.0) : .identity
+            self.inputBarStackLeadingConstraint.constant = animationState == .creation ? -30 : 20
+            self.addPictureButton.transform = animationState == .creation ? .init(translationX: -40, y: 0.0) : .identity
             self.layoutIfNeeded()
         }
     }
@@ -928,20 +933,6 @@ extension ChatRoomRootView
         inputBarHeader!.bottomAnchor.constraint(equalTo: inputBarContainer.topAnchor).isActive = true
     }
     
-    private func setupAddPictureButtonConstrains()
-    {
-        self.addSubviews(addPictureButton)
-        
-        NSLayoutConstraint.activate([
-            addPictureButton.trailingAnchor.constraint(equalTo: messageTextView.leadingAnchor,
-                                                       constant: -6),
-            addPictureButton.topAnchor.constraint(equalTo: inputBarContainer.topAnchor,
-                                                  constant: inputBarViewsTopConstraintConstant),
-            addPictureButton.heightAnchor.constraint(equalToConstant: inputBarButtonsSize),
-            addPictureButton.widthAnchor.constraint(equalToConstant: inputBarButtonsSize),
-        ])
-    }
-
     private func setupTableViewConstraints() {
         self.addSubview(tableView)
         
@@ -957,84 +948,100 @@ extension ChatRoomRootView
     private func setupMessageTextViewConstraints()
     {
         if #available(iOS 26.0, *) {
-            /// liquid glass backing view pinned to the text view's frame;
-            /// added first so it renders behind the text view.
+            /// liquid glass backing view pinned to the text view's frame.
             /// `isInteractive` makes the glass expand with highlights on
             /// tap and hold, like system glass controls
             let glassEffect = UIGlassEffect()
             glassEffect.isInteractive = true
-            
+
             let glassBackground = UIVisualEffectView(effect: glassEffect)
             glassBackground.clipsToBounds                  = true
             glassBackground.layer.cornerRadius             = 18
             glassBackground.layer.cornerCurve              = .continuous
             glassBackground.translatesAutoresizingMaskIntoConstraints = false
-            
-            inputBarContainer.addSubview(glassBackground)
-            textViewGlassBackground = glassBackground
-            
+
             /// the text view lives inside the effect view's contentView so
             /// touches reach the interactive glass (a sibling view on top
             /// would swallow them and the glass would never react)
             glassBackground.contentView.addSubview(messageTextView)
-            
+
             NSLayoutConstraint.activate([
                 glassBackground.leadingAnchor.constraint(equalTo: messageTextView.leadingAnchor),
                 glassBackground.trailingAnchor.constraint(equalTo: messageTextView.trailingAnchor),
                 glassBackground.topAnchor.constraint(equalTo: messageTextView.topAnchor),
                 glassBackground.bottomAnchor.constraint(equalTo: messageTextView.bottomAnchor),
             ])
-        } else {
-            inputBarContainer.addSubview(messageTextView)
+
+            textViewGlassBackground = glassBackground
         }
-        
-        textViewHeightConstraint           = messageTextView.heightAnchor.constraint(equalToConstant: inputBarButtonsSize )
+
+        textViewHeightConstraint           = messageTextView.heightAnchor.constraint(equalToConstant: inputBarButtonsSize)
         textViewHeightConstraint.isActive  = true
         textViewHeightConstraint.priority  = .required
-        textViewLeadingConstraint          = messageTextView.leadingAnchor.constraint(equalTo: inputBarContainer.leadingAnchor, constant: 48)
-        textViewLeadingConstraint.isActive = true
-        
+    }
+
+    private func setupInputBarStackView()
+    {
+        actionButtonsContainer = UIView()
+        actionButtonsContainer.translatesAutoresizingMaskIntoConstraints = false
+
+        /// the text view sits on the glass backing on iOS 26+, otherwise
+        /// it joins the stack directly
+        let textViewItem = textViewGlassBackground ?? messageTextView
+
+        let stackView = UIStackView(arrangedSubviews: [addPictureButton, textViewItem, actionButtonsContainer])
+        stackView.axis             = .horizontal
+        stackView.alignment        = .top
+        stackView.spacing          = 8
+        stackView.translatesAutoresizingMaskIntoConstraints = false
+        inputBarContainer.addSubview(stackView)
+        inputBarStackView = stackView
+
+        inputBarStackLeadingConstraint           = stackView.leadingAnchor.constraint(equalTo: inputBarContainer.leadingAnchor, constant: 20)
+        inputBarStackLeadingConstraint.isActive  = true
+
         NSLayoutConstraint.activate([
+            stackView.topAnchor.constraint(equalTo: inputBarContainer.topAnchor, constant: inputBarViewsTopConstraintConstant),
+            stackView.trailingAnchor.constraint(equalTo: inputBarContainer.trailingAnchor, constant: -20),
+            addPictureButton.widthAnchor.constraint(equalToConstant: inputBarButtonsSize),
+            addPictureButton.heightAnchor.constraint(equalToConstant: inputBarButtonsSize),
+            actionButtonsContainer.widthAnchor.constraint(equalToConstant: inputBarButtonsSize),
+            actionButtonsContainer.heightAnchor.constraint(equalToConstant: inputBarButtonsSize),
             messageTextView.bottomAnchor.constraint(equalTo: inputBarContainer.bottomAnchor, constant: -inputBarContainer.bounds.height * 0.52),
-//            messageTextView.heightAnchor.constraint(equalToConstant: inputBarButtonsSize),
-//            messageTextView.widthAnchor.constraint(equalToConstant: inputBarButtonsSize),
-            messageTextView.trailingAnchor.constraint(equalTo: inputBarContainer.trailingAnchor, constant: -48),
-//            messageTextView.leadingAnchor.constraint(equalTo: inputBarContainer.leadingAnchor, constant: 48),
-            messageTextView.topAnchor.constraint(equalTo: inputBarContainer.topAnchor, constant: inputBarViewsTopConstraintConstant),
         ])
     }
     
     private func setupSendMessageBtnConstraints() {
-        inputBarContainer.addSubview(sendMessageButton)
+        actionButtonsContainer.addSubview(sendMessageButton)
 
         NSLayoutConstraint.activate([
-            sendMessageButton.leadingAnchor.constraint(equalTo: messageTextView.trailingAnchor, constant: 6),
-            sendMessageButton.topAnchor.constraint(equalTo: inputBarContainer.topAnchor, constant: inputBarViewsTopConstraintConstant),
-            sendMessageButton.heightAnchor.constraint(equalToConstant: inputBarButtonsSize),
-            sendMessageButton.widthAnchor.constraint(equalToConstant: inputBarButtonsSize),
+            sendMessageButton.leadingAnchor.constraint(equalTo: actionButtonsContainer.leadingAnchor),
+            sendMessageButton.topAnchor.constraint(equalTo: actionButtonsContainer.topAnchor),
+            sendMessageButton.trailingAnchor.constraint(equalTo: actionButtonsContainer.trailingAnchor),
+            sendMessageButton.bottomAnchor.constraint(equalTo: actionButtonsContainer.bottomAnchor),
         ])
     }
-    
+
     private func setupAudioRecordButtonConstraints()
     {
-        inputBarContainer.addSubview(voiceRecButton)
-        
+        actionButtonsContainer.addSubview(voiceRecButton)
+
         NSLayoutConstraint.activate([
-            voiceRecButton.leadingAnchor.constraint(equalTo: messageTextView.trailingAnchor, constant: 6),
-            voiceRecButton.topAnchor.constraint(equalTo: inputBarContainer.topAnchor, constant: inputBarViewsTopConstraintConstant),
-            voiceRecButton.heightAnchor.constraint(equalToConstant: inputBarButtonsSize),
-            voiceRecButton.widthAnchor.constraint(equalToConstant: inputBarButtonsSize),
+            voiceRecButton.leadingAnchor.constraint(equalTo: actionButtonsContainer.leadingAnchor),
+            voiceRecButton.topAnchor.constraint(equalTo: actionButtonsContainer.topAnchor),
+            voiceRecButton.trailingAnchor.constraint(equalTo: actionButtonsContainer.trailingAnchor),
+            voiceRecButton.bottomAnchor.constraint(equalTo: actionButtonsContainer.bottomAnchor),
         ])
     }
-    
+
     private func setupSendEditMessageButtonConstraints() {
-        self.addSubviews(sendEditMessageButton)
-        
+        actionButtonsContainer.addSubview(sendEditMessageButton)
+
         NSLayoutConstraint.activate([
-            sendEditMessageButton.leadingAnchor.constraint(equalTo: messageTextView.trailingAnchor, constant: 6),
-            sendEditMessageButton.topAnchor.constraint(equalTo: inputBarContainer.topAnchor, constant: inputBarViewsTopConstraintConstant),
-            sendEditMessageButton.heightAnchor.constraint(equalToConstant: inputBarButtonsSize),
-            sendEditMessageButton.widthAnchor.constraint(equalToConstant: inputBarButtonsSize),
+            sendEditMessageButton.leadingAnchor.constraint(equalTo: actionButtonsContainer.leadingAnchor),
+            sendEditMessageButton.topAnchor.constraint(equalTo: actionButtonsContainer.topAnchor),
+            sendEditMessageButton.trailingAnchor.constraint(equalTo: actionButtonsContainer.trailingAnchor),
+            sendEditMessageButton.bottomAnchor.constraint(equalTo: actionButtonsContainer.bottomAnchor),
         ])
     }
 }
