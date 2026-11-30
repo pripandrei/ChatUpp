@@ -33,6 +33,9 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
     private var cancellables             = Set<AnyCancellable>()
     
     @Published private(set) var unseenMessagesCount: Int
+    /// IDs of the messages the "Unread Messages" divider was inserted for.
+    /// The divider is removed only once every one of them has been deleted.
+    private var unseenTitleMessageIDs: Set<String> = []
     @Published private(set) var schedualedMessagesForRemoval: Set<Message> = []
     @Published private(set) var conversationInitializationStatus: ConversationInitializationStatus?
     
@@ -579,6 +582,41 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
     {
         let conversationCellVM = MessageCellViewModel(isUnseenCell: true)
         messageClusterRepository.messageClusters[indexPath.section].items.insert(conversationCellVM, at: indexPath.row)
+        
+        /// Track the messages the divider points at, so it can be removed once
+        /// ALL of them are deleted. Seen status can't be used for this check:
+        /// messages get marked seen while the room is open, yet the divider
+        /// stays displayed.
+        unseenTitleMessageIDs = Set(
+            messageClusterRepository.messageClusters.flatMap(\.items).compactMap { cellVM in
+                guard let message = cellVM.message, message.senderId != authUser.uid else { return nil }
+                if conversation?.isGroup == true
+                {
+                    return message.seenBy.contains(authUser.uid) ? nil : message.id
+                }
+                return message.messageSeen == false ? message.id : nil
+            }
+        )
+    }
+    
+    /// Removes the "Unread Messages" divider cell once no unseen messages remain.
+    private func removeUnseenMessagesTitle()
+    {
+        unseenTitleMessageIDs.removeAll()
+        
+        guard let clusterIndex = messageClusterRepository.messageClusters
+            .firstIndex(where: { $0.items.contains { $0.displayUnseenMessagesTitle == true } })
+        else { return }
+        
+        let items = messageClusterRepository.messageClusters[clusterIndex].items
+        guard let itemIndex = items.firstIndex(where: { $0.displayUnseenMessagesTitle == true }) else { return }
+        
+        let _ = messageClusterRepository.messageClusters[clusterIndex].items.remove(at: itemIndex)
+        
+        if messageClusterRepository.messageClusters[clusterIndex].items.isEmpty
+        {
+            messageClusterRepository.messageClusters.remove(at: clusterIndex)
+        }
     }
 
     
@@ -1230,6 +1268,19 @@ extension ChatRoomViewModel
             }
         }
         realmService?.removeMessagesFromRealm(messages: messages)
+        
+        /// If the deleted messages were the last unseen ones the divider was
+        /// inserted for, drop the "Unread Messages" divider (it is removed
+        /// with the same `.fade` update as the deleted cells).
+        if !unseenTitleMessageIDs.isEmpty
+        {
+            unseenTitleMessageIDs.subtract(messages.map(\.id))
+            
+            if unseenTitleMessageIDs.isEmpty
+            {
+                removeUnseenMessagesTitle()
+            }
+        }
         
         self.datasourceUpdateType.send(.fade)
     }
