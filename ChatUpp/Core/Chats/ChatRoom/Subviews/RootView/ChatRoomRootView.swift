@@ -927,10 +927,11 @@ extension ChatRoomRootView
 //        inputBarContainer.sendSubviewToBack(inputBarHeader!)
         inputBarContainer.bringSubviewToFront(inputBarHeader!)
         
-        inputBarHeader!.translatesAutoresizingMaskIntoConstraints                              = false
-        inputBarHeader!.leadingAnchor.constraint(equalTo: self.leadingAnchor).isActive         = true
-        inputBarHeader!.trailingAnchor.constraint(equalTo: self.trailingAnchor).isActive       = true
-        inputBarHeader!.bottomAnchor.constraint(equalTo: inputBarContainer.topAnchor).isActive = true
+        inputBarHeader!.translatesAutoresizingMaskIntoConstraints                                       = false
+        inputBarHeader!.leadingAnchor.constraint(equalTo: self.leadingAnchor,
+                                                 constant: 10).isActive                                 = true
+        inputBarHeader!.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -10).isActive = true
+        inputBarHeader!.bottomAnchor.constraint(equalTo: inputBarContainer.topAnchor).isActive          = true
     }
     
     private func setupTableViewConstraints() {
