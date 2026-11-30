@@ -3,20 +3,28 @@ import SwiftUI
 
 extension ReactionPanelView { static let panelHeight: CGFloat = 50 }
 
+/// Edge the expanding rounded background is anchored to: `.trailing` reveals
+/// the panel from right to left (own messages), `.leading` from left to right
+/// (other users' messages).
+enum ReactionPanelAnchor
+{
+    case leading
+    case trailing
+}
+
 struct ReactionPanelView: View
 {
     @State private var showReactionsBackground = false
     @State private var visibleReactions: Set<ReactionType> = []
-    
+
     @State private var reactionsAreLoaded: Bool = false
 
+    var panelAnchor: ReactionPanelAnchor = .trailing
     var onReactionSelection: ((String) -> Void)?
-    
+
     var body: some View
     {
-        /// .trailing: the rounded background grows anchored at its right edge,
-        /// so the panel reveals from right to left.
-        ZStack(alignment: .trailing)
+        ZStack(alignment: panelAnchor == .leading ? .leading : .trailing)
         {
             RoundedRectangle(cornerRadius: 28)
                 .fill(Color(#colorLiteral(red: 0.2106938958, green: 0.1273534, blue: 0.2237152457, alpha: 0.7475769501)))
@@ -68,13 +76,17 @@ struct ReactionPanelView: View
     private func activateReactionView()
     {
         showReactionsBackground.toggle()
-        
+
         for reaction in ReactionType.allCases.prefix(7)
         {
             withAnimation(.interpolatingSpring(
                 stiffness: 170,
-                damping: reaction.animationDamping
-            ).delay(reaction.animationDelay))
+                damping: panelAnchor == .leading
+                    ? reaction.leadingAnimationDamping
+                    : reaction.animationDamping
+            ).delay(panelAnchor == .leading
+                    ? reaction.leadingAnimationDelay
+                    : reaction.animationDelay))
             {
                 if visibleReactions.contains(reaction) {
                     visibleReactions.remove(reaction)

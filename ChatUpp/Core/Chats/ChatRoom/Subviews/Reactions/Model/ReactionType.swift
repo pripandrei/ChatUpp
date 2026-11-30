@@ -43,6 +43,20 @@ enum ReactionType: String, CaseIterable, Identifiable
         }
     }
 
+    /// Left-to-right reveal order used when the panel is anchored at its
+    /// leading edge (other users' messages): the leftmost emojis pop first
+    /// and the wave travels toward the trailing edge of the panel.
+    var leadingAnimationDelay: Double
+    {
+        switch self {
+        case .excited, .celebrating: return 0.15
+        case .heart: return 0.20
+        case .laughing, .peace: return 0.27
+        case .cool, .alien: return 0.35
+        default: return 0.0 // for rest of emojies (that are not shown initialy)
+        }
+    }
+
     var animationDamping: Double
     {
         switch self {
@@ -50,6 +64,19 @@ enum ReactionType: String, CaseIterable, Identifiable
         case .laughing, .peace: return 20
         case .heart: return 15
         case .excited, .celebrating: return 10
+        default: return 0.0 // for rest of emojies (that are not shown initialy)
+        }
+    }
+
+    /// Mirrored spring stiffness used with `leadingAnimationDelay`: the
+    /// leftmost emojis get the snappiest spring.
+    var leadingAnimationDamping: Double
+    {
+        switch self {
+        case .excited, .celebrating: return 25
+        case .heart: return 20
+        case .laughing, .peace: return 15
+        case .cool, .alien: return 10
         default: return 0.0 // for rest of emojies (that are not shown initialy)
         }
     }

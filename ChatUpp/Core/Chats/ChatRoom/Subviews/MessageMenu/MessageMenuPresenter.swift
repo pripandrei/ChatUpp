@@ -446,6 +446,12 @@ final class MessageMenuPresenter: NSObject
         contentContainer.addSubview(bubblePreview)
 
         var reactionPanelView = ReactionPanelView()
+        /// Own messages: the panel reveals right-to-left (anchored at its
+        /// trailing edge); other users' messages: left-to-right.
+        reactionPanelView.panelAnchor =
+            message.senderId == AuthenticationManager.shared.authenticatedUser?.uid
+            ? .trailing
+            : .leading
         reactionPanelView.onReactionSelection = { [weak self] reactionEmoji in
             guard let self else { return }
             self.onReactionSelection(reactionEmoji)
