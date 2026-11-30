@@ -30,6 +30,10 @@ final class VoiceMessageCell: UITableViewCell
     private var replyToMessageStackView: ReplyToMessageStackView?
     
     var onRelayoutNeeded: (() -> Void)?
+    /// Invoked when the waveform scrubber starts a horizontal drag; the chat
+    /// room uses it to revert the press-in feedback so scrubbing wins over
+    /// the message preview.
+    var onWaveformScrubBegan: (() -> Void)?
 
     private lazy var messageSenderNameLabel: UILabel = {
        let senderNameLabel = UILabel()
@@ -179,7 +183,10 @@ final class VoiceMessageCell: UITableViewCell
         
         self.playbackControlPanel = .init(audioFileURL: URL,
                                           audioSamples: audioSamples,
-                                          colorScheme: colorScheme)
+                                          colorScheme: colorScheme,
+                                          onScrubBegan: { [weak self] in
+                                              self?.onWaveformScrubBegan?()
+                                          })
         
         guard let view = UIHostingController(rootView: playbackControlPanel).view else { return }
         self.playbackControlPanelUIView = view
@@ -436,6 +443,21 @@ extension VoiceMessageCell: TargetPreviewable
     }
 }
 extension VoiceMessageCell: MessageCellSeenable {}
+
+extension VoiceMessageCell
+{
+    /// The leading square of the audio panel is the play button. A simple tap
+    /// there only toggles playback, so the press-in feedback must never start
+    /// on it; a hold still runs through the table's long press into the
+    /// message preview.
+    func excludesPressFeedback(at pointInCell: CGPoint) -> Bool
+    {
+        guard let panel = playbackControlPanelUIView else { return false }
+        let point = panel.convert(pointInCell, from: self)
+        let side = panel.bounds.height
+        return CGRect(x: 0, y: 0, width: side, height: side).contains(point)
+    }
+}
 
 extension VoiceMessageCell: MessageCellDragable {
     var messageID: String? {

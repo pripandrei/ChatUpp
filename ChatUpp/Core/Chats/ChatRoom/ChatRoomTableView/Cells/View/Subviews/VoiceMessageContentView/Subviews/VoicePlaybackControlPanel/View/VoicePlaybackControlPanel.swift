@@ -15,14 +15,17 @@ struct VoicePlaybackControlPanelView: View
 {
     @StateObject var viewModel: VoicePlaybackControlPanelViewModel
     private let colorScheme: ColorConfiguration
+    private let onScrubBegan: (() -> Void)?
 
     init(audioFileURL: URL,
          audioSamples: [Float],
-         colorScheme: ColorConfiguration)
+         colorScheme: ColorConfiguration,
+         onScrubBegan: (() -> Void)? = nil)
     {
         _viewModel = StateObject(wrappedValue: .init(audioFileURL: audioFileURL,
                                                      audioSamples: audioSamples))
         self.colorScheme = colorScheme
+        self.onScrubBegan = onScrubBegan
     }
     
     var body: some View
@@ -53,7 +56,8 @@ struct VoicePlaybackControlPanelView: View
                             shouldUpdateProgress: $viewModel.shouldUpdateProgress,
                             samples: viewModel.waveformSamples,
                             filledColor: colorScheme.filledColor,
-                            unfilledColor: colorScheme.unfilledColor
+                            unfilledColor: colorScheme.unfilledColor,
+                            onDragBegan: onScrubBegan
                         ) { newProgress in
                             viewModel.seek(to: newProgress)
                         }

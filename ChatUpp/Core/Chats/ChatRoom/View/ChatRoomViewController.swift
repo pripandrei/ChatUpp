@@ -1783,6 +1783,7 @@ extension ChatRoomViewController
 
         let longPressGesture = PressFeedbackLongPressRecognizer(
             target: self, action: #selector(handleTableLongPress))
+        longPressGesture.delegate = self
         /// The preview initiation trips as the press-in sink reaches its
         /// final phase (sink starts at 0.1s, duration 0.6s), so almost no
         /// dead pause is left between the sink's motion and the preview
@@ -2461,6 +2462,13 @@ extension ChatRoomViewController
 
         pressedBubbleSource = source
         pressedBubbleContainer = source.bubbleSourceView
+
+        /// The voice play button owns simple taps: the press-in shrink must
+        /// not start there, or a plain play/pause tap leaves the bubble
+        /// pressed in. The hold itself still presents the menu from the
+        /// source resolved above.
+        guard !excludesPressFeedback(at: locationInTable) else { return }
+
         /// full-size capture happens NOW, while the view is still at its idle
         /// identity transform - removes both the capture cost from the
         /// initiation moment and the reset/restore flash around it
@@ -2556,6 +2564,16 @@ extension ChatRoomViewController
         messageMenuPresenter?.present()
     }
 
+    private func excludesPressFeedback(at locationInTable: CGPoint) -> Bool
+    {
+        let table = rootView.tableView
+        guard let indexPath = table.indexPathForRow(at: locationInTable),
+              let voiceCell = table.cellForRow(at: indexPath) as? VoiceMessageCell
+        else { return false }
+        return voiceCell.excludesPressFeedback(
+            at: table.convert(locationInTable, to: voiceCell))
+    }
+
     private func resolveMenuSource(
         at locationInTable: CGPoint
     ) -> PressedMessageSource?
@@ -2581,6 +2599,13 @@ extension ChatRoomViewController
         {
             let tapLocationInCell = messageCell.contentView.convert(locationInTable, from: table)
             guard messageCell.contentContainer.frame.contains(tapLocationInCell) else { return nil }
+
+            /// Scrubbing owns the touch once the waveform drag begins:
+            /// revert the press-in feedback so the rewind takes priority
+            /// over the message preview, mirroring the drag-to-reply rule.
+            (messageCell as? VoiceMessageCell)?.onWaveformScrubBegan = { [weak self] in
+                self?.restorePressedCell()
+            }
 
             return PressedMessageSource(
                 bubbleSourceView: messageCell.contentContainer,
@@ -2724,6 +2749,24 @@ extension ChatRoomViewController
         }
         
         return true
+    }
+
+    /// SwiftUI-hosted controls inside the voice message (play button,
+    /// waveform) own their touch through their own recognizers. Without
+    /// simultaneous recognition the table's long press is failed the moment
+    /// one of them recognizes: the preview never starts and the press-in
+    /// feedback is left stuck. Running them together keeps both - the
+    /// control's tap and the cell's hold. Pans stay exclusive: scrolling and
+    /// waveform scrubbing must keep owning the touch, as before.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool
+    {
+        guard gestureRecognizer is PressFeedbackLongPressRecognizer
+                || otherGestureRecognizer is PressFeedbackLongPressRecognizer
+        else { return false }
+
+        return !(gestureRecognizer is UIPanGestureRecognizer)
+            && !(otherGestureRecognizer is UIPanGestureRecognizer)
     }
 }
 

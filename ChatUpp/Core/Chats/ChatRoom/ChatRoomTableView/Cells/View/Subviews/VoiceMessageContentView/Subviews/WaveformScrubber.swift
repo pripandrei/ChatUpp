@@ -16,6 +16,10 @@ struct WaveformScrubber: View
     var samples: [Float]
     var filledColor: Color
     var unfilledColor: Color
+    /// Invoked as soon as a horizontal scrub drag begins, before any seek is
+    /// applied - lets the owning cell revert its press-in feedback so the
+    /// rewind takes priority over the message preview.
+    var onDragBegan: (() -> Void)?
     var onSeek: ((CGFloat) -> Void)?
     
     var body: some View
@@ -57,17 +61,19 @@ struct WaveformScrubber: View
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .overlay(
-                HorizontalDragView { location in
+                HorizontalDragView(onHorizontalDrag: { location in
                     let x = max(0, min(location.x, width))
                     let newProgress = x / width
                     self.progress = newProgress
                     self.shouldUpdateProgress = false
-                } onDragEnded: { location in
+                }, onDragEnded: { location in
                     let x = max(0, min(location.x, width))
                     let newProgress = x / width
                     self.shouldUpdateProgress = true
                     onSeek?(newProgress)
-                }
+                }, onDragBegan: {
+                    onDragBegan?()
+                })
             )
         }
     }
@@ -108,6 +114,7 @@ struct HorizontalDragView: UIViewRepresentable
 {
     let onHorizontalDrag: (CGPoint) -> Void
     let onDragEnded: (CGPoint) -> Void
+    let onDragBegan: (() -> Void)
     
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
@@ -128,20 +135,27 @@ struct HorizontalDragView: UIViewRepresentable
     {
         context.coordinator.onHorizontalDrag = onHorizontalDrag
         context.coordinator.onDragEnded = onDragEnded
+        context.coordinator.onDragBegan = onDragBegan
     }
     
     func makeCoordinator() -> Coordinator {
-        Coordinator(onHorizontalDrag: onHorizontalDrag, onDragEnded: onDragEnded)
+        Coordinator(onHorizontalDrag: onHorizontalDrag,
+                    onDragEnded: onDragEnded,
+                    onDragBegan: onDragBegan)
     }
     
     class Coordinator: NSObject, UIGestureRecognizerDelegate
     {
         var onHorizontalDrag: (CGPoint) -> Void
         var onDragEnded: (CGPoint) -> Void
+        var onDragBegan: (() -> Void)
         
-        init(onHorizontalDrag: @escaping (CGPoint) -> Void, onDragEnded: @escaping (CGPoint) -> Void) {
+        init(onHorizontalDrag: @escaping (CGPoint) -> Void,
+             onDragEnded: @escaping (CGPoint) -> Void,
+             onDragBegan: @escaping (() -> Void)) {
             self.onHorizontalDrag = onHorizontalDrag
             self.onDragEnded = onDragEnded
+            self.onDragBegan = onDragBegan
         }
         
         @objc func handlePan(_ gesture: UIPanGestureRecognizer)
@@ -151,7 +165,10 @@ struct HorizontalDragView: UIViewRepresentable
             
             switch gesture.state
             {
-            case .began, .changed:
+            case .began:
+                onDragBegan()
+                onHorizontalDrag(location)
+            case .changed:
                 onHorizontalDrag(location)
             case .ended, .cancelled:
                 onDragEnded(location)
