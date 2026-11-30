@@ -9,6 +9,7 @@ final class MessageBannerPresenter
     
     private var presentedBanner: UIView?
     private var bannerDismissalTask: Task<Void, Never>?
+    private var isBannerDragging = false
     private(set) var requestChatOpenSubject = PassthroughSubject<Chat, Never>()
     
     func presentBanner(usingBannerData bannerData: MessageBannerData)
@@ -21,6 +22,7 @@ final class MessageBannerPresenter
             bannerDismissalTask?.cancel()
             animateBannerDismissal(currentBanner)
         }
+        isBannerDragging = false
         
         let messageNotificationVM = MessageNotificationBannerViewModel(messageBannerData: bannerData)
         let messageBanner = MessageNotificationBannerView(viewModel: messageNotificationVM)
@@ -31,6 +33,22 @@ final class MessageBannerPresenter
         messageNotificationVM.onTap = {
             self.bannerDismissalTask?.cancel()
             self.requestChatOpenSubject.send(bannerData.chat)
+            self.animateBannerDismissal(bannerView)
+        }
+        
+        messageNotificationVM.onDragBegan = {
+            self.isBannerDragging = true
+            self.bannerDismissalTask?.cancel()
+        }
+        
+        messageNotificationVM.onDragCancelled = {
+            self.isBannerDragging = false
+            self.scheduleAutoDismiss(for: bannerView)
+        }
+        
+        messageNotificationVM.onSwipeUp = {
+            self.isBannerDragging = false
+            self.bannerDismissalTask?.cancel()
             self.animateBannerDismissal(bannerView)
         }
         
@@ -54,11 +72,13 @@ final class MessageBannerPresenter
 
     private func scheduleAutoDismiss(for banner: UIView)
     {
+        guard !isBannerDragging else { return }
         bannerDismissalTask?.cancel()
         bannerDismissalTask = Task {
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             guard !Task.isCancelled else { return }
             await MainActor.run {
+                guard banner.superview != nil else { return }
                 self.animateBannerDismissal(banner)
             }
         }

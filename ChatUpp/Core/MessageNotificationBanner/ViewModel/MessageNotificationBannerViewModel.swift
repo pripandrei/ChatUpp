@@ -46,4 +46,7 @@ final class MessageNotificationBannerViewModel: SwiftUI.ObservableObject
     }
     
     var onTap: (() -> Void)?
+    var onDragBegan: (() -> Void)?
+    var onDragCancelled: (() -> Void)?
+    var onSwipeUp: (() -> Void)?
 }

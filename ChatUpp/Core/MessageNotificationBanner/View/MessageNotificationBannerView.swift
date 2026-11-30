@@ -10,6 +10,8 @@ import SwiftUI
 struct MessageNotificationBannerView: View
 {
     @ObservedObject var viewModel: MessageNotificationBannerViewModel
+    @State private var dragOffset: CGFloat = 0
+    @State private var isDragging = false
     
     var body: some View
     {
@@ -61,9 +63,32 @@ struct MessageNotificationBannerView: View
         .background(Color(ColorScheme.navigationBarBackgroundColor))
         .clipShape(RoundedRectangle(cornerRadius: 15))
         .shadow(color: .black, radius: 1, x: 0, y: 0)
+        .offset(y: dragOffset)
+        .contentShape(Rectangle())
         .onTapGesture {
             self.viewModel.onTap?()
         }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    if !isDragging {
+                        isDragging = true
+                        viewModel.onDragBegan?()
+                    }
+                    dragOffset = min(0, value.translation.height)
+                }
+                .onEnded { value in
+                    isDragging = false
+                    if value.translation.height < -50 {
+                        viewModel.onSwipeUp?()
+                    } else {
+                        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                            dragOffset = 0
+                        }
+                        viewModel.onDragCancelled?()
+                    }
+                }
+        )
     }
 }
 
