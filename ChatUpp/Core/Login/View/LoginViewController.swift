@@ -21,6 +21,8 @@ class LoginViewController: UIViewController, UINavigationControllerDelegate
     private var googleSignInButton = CustomizedShadowButton(shadowType: .navigationItem)
     private let logoImage = UIImageView()
     private let signupStackView = UIStackView()
+    
+    private let signInButtonsHeight: CGFloat = 45.0
 
     // MARK: - VC LIFEC YCLE
     override func viewDidLoad()
@@ -122,7 +124,7 @@ class LoginViewController: UIViewController, UINavigationControllerDelegate
             mailSignInButton.topAnchor.constraint(equalTo: phoneButton.bottomAnchor, constant: 20),
             mailSignInButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 43),
             mailSignInButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -43),
-            mailSignInButton.heightAnchor.constraint(equalToConstant: 40)
+            mailSignInButton.heightAnchor.constraint(equalToConstant: signInButtonsHeight)
         ])
     }
     
@@ -148,7 +150,7 @@ class LoginViewController: UIViewController, UINavigationControllerDelegate
             phoneButton.topAnchor.constraint(equalTo: googleSignInButton.bottomAnchor, constant: 20),
             phoneButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 43),
             phoneButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -43),
-            phoneButton.heightAnchor.constraint(equalToConstant: 40)
+            phoneButton.heightAnchor.constraint(equalToConstant: signInButtonsHeight)
         ])
     }
     
@@ -177,7 +179,7 @@ class LoginViewController: UIViewController, UINavigationControllerDelegate
             googleSignInButton.topAnchor.constraint(equalTo: view.topAnchor, constant: view.bounds.height / 1.5),
             googleSignInButton.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 40),
             googleSignInButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -40),
-            googleSignInButton.heightAnchor.constraint(equalToConstant: 40)
+            googleSignInButton.heightAnchor.constraint(equalToConstant: signInButtonsHeight)
         ])
     }
     
