@@ -76,7 +76,10 @@ class SettingsViewController: UIViewController, UICollectionViewDelegate
             .compactMap { $0 }
             .sink { [weak self] user in
                 self?.collectionViewListHeader?.nameLabel.text = user.name
-                self?.collectionViewListHeader?.additionalCredentials.text = "\(user.phoneNumber ?? "") \u{25CF} \(user.nickname ?? "")"
+                guard let phone = user.phoneNumber,
+                      let phoneFormated = self?.formatPhoneNumber(phone) else { return }
+                
+                self?.collectionViewListHeader?.additionalCredentials.text = "\(phoneFormated) \u{25CF} \(user.nickname ?? "")"
             }.store(in: &subscribers)
     }
     
@@ -234,7 +237,11 @@ extension SettingsViewController
         guard let user = self.settingsViewModel.user else { shouldActivateSkeleton = true; return }
         
         collectionViewListHeader?.nameLabel.text = user.name
-        collectionViewListHeader?.additionalCredentials.text = "\(user.phoneNumber ?? "") \u{25CF} \(user.nickname ?? "")"
+        if let phone = user.phoneNumber
+        {
+            let phoneFormated = self.formatPhoneNumber(phone)
+            collectionViewListHeader?.additionalCredentials.text = "\(phoneFormated) \u{25CF} \(user.nickname ?? "")"
+        }
         
         if self.settingsViewModel.user?.photoUrl == nil
         {
@@ -340,5 +347,30 @@ extension SettingsViewController
         }
         subscribers.removeAll()
         self.removeFromParent()
+    }
+}
+
+
+extension SettingsViewController
+{
+    func formatPhoneNumber(_ input: String, mask: String = "+X (XXX) XXX-XXXX") -> String {
+        // Keep only the digits 0-9
+        let digits = input.filter { $0.isASCII && $0.isNumber }
+
+        var result = ""
+        var index = digits.startIndex
+
+        for character in mask {
+            // Stop when there are no digits left
+            guard index < digits.endIndex else { break }
+
+            if character == "X" {
+                result.append(digits[index])          // put the next digit here
+                index = digits.index(after: index)
+            } else {
+                result.append(character)              // copy +, space, (, ), -
+            }
+        }
+        return result
     }
 }
