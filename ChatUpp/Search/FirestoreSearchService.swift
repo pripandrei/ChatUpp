@@ -3,10 +3,6 @@
 //  ChatUpp
 //
 //  Prod search implementation backed by Firestore Enterprise pipeline string
-//  functions (toLower + startsWith/stringContains). Matches only the *start of
-//  words*: every whitespace-separated search word must be a prefix of a word in
-//  the name, e.g. "na" matches "Deli nadin lorenso" but not "Andrei".
-//  https://firebase.google.com/docs/firestore/pipelines/functions/string-functions
 //
 
 import Foundation

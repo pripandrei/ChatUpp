@@ -90,6 +90,7 @@ final class ResultsTableController: UITableViewController {
         tableView.dataSource = self
         tableView.delegate = self
         tableView.register(ResultsTableCell.self, forCellReuseIdentifier: ReuseIdentifire.SearchRusultsTableCell.searchResult.identifire)
+        tableView.register(ResultsSectionHeaderView.self, forHeaderFooterViewReuseIdentifier: ResultsSectionHeaderView.reuseIdentifier)
         tableView.sectionHeaderTopPadding = 0
         tableView.rowHeight = 55
         tableView.backgroundColor = ColorScheme.appBackgroundColor
@@ -140,23 +141,12 @@ extension ResultsTableController
 {
     override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         guard !tableView.sk.isSkeletonActive else {return nil}
+        guard let headerView = tableView.dequeueReusableHeaderFooterView(withIdentifier: ResultsSectionHeaderView.reuseIdentifier) as? ResultsSectionHeaderView
+        else { return nil }
         
-        let tableViewHeaderFooterView = UITableViewHeaderFooterView()
-        var configuration = UIListContentConfiguration.subtitleCell()
+        headerView.setTitle(searchType == .local ? "Chats" : "Global search")
         
-        if searchType == .local {
-            configuration.text = "Chats".uppercased()
-        } else {
-            configuration.text = "Global search".uppercased()
-        }
-        
-        configuration.textProperties.color = ColorScheme.textFieldPlaceholderColor
-        configuration.textProperties.font = UIFont(name: "HelveticaNeue", size: 13)!
-        
-        tableViewHeaderFooterView.contentConfiguration = configuration
-        tableViewHeaderFooterView.contentView.backgroundColor = ColorScheme.navigationBarBackgroundColor
-        
-        return tableViewHeaderFooterView
+        return headerView
     }
     
     override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
@@ -202,5 +192,39 @@ extension ResultsTableController: UISearchBarDelegate
     
     func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
         tabBarVisibilityProtocol?.showTabBar()
+    }
+}
+
+//MARK: - Section header
+final class ResultsSectionHeaderView: UITableViewHeaderFooterView
+{
+    static let reuseIdentifier = "ResultsSectionHeaderView"
+    
+    private let titleLabel = UILabel()
+    
+    override init(reuseIdentifier: String?) {
+        super.init(reuseIdentifier: reuseIdentifier)
+        
+        backgroundConfiguration = .clear()
+        contentView.backgroundColor = ColorScheme.navigationBarBackgroundColor
+        
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.font = UIFont(name: "HelveticaNeue", size: 13)!
+        titleLabel.textColor = ColorScheme.textFieldPlaceholderColor
+        contentView.addSubview(titleLabel)
+        
+        NSLayoutConstraint.activate([
+            titleLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            titleLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
+            titleLabel.centerYAnchor.constraint(equalTo: contentView.centerYAnchor)
+        ])
+    }
+    
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+    
+    func setTitle(_ title: String) {
+        titleLabel.text = title.uppercased()
     }
 }
