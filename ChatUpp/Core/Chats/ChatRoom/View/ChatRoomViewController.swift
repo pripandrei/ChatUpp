@@ -825,33 +825,48 @@ extension ChatRoomViewController
         /// vacates. (Snapping the offset instead keeps the new cell's
         /// entrance isolated, but leaves the pre-existing rows jumping up
         /// without animation.)
-        let targetOffsetY = bottomOffsetY(for: tableView)
         
         let cellTopInView = tableView.convert(cell.frame, to: rootView).minY
         let slideDistance = max(60, rootView.inputBarContainer.frame.minY - cellTopInView)
         print("CRBUG insert: SLIDE branch cellMinY=\(cell.frame.minY) visibleBottomY=\(visibleBottomY) slideDistance=\(slideDistance)")
         
         cell.transform = CGAffineTransform(translationX: 0, y: slideDistance)
-        
+
+        /// the date header of a freshly added section (new day / first message
+        /// of the cluster) starts from its collapsed state and is brought back
+        /// within the same animation as the message cell, so the date label
+        /// enters together with the insert instead of running its own delayed
+        /// pass afterwards
+        var newSectionHeaderView: UITableViewHeaderFooterView?
+        if isNewSectionAdded,
+           let headerView = tableView.headerView(forSection: tableView.numberOfSections - 1) {
+            newSectionHeaderView = headerView
+            headerView.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
+        }
+
         UIView.animate(withDuration: 0.3,
                        delay: 0.1,
                        options: [.beginFromCurrentState])
         {
             cell.transform = .identity
+
+            /// while the conversation is bottom-anchored the flexible top
+            /// content inset absorbs the inserted message(s) (gap shrink / push
+            /// up of the whole conversation). It has to run inside this same
+            /// animation: updating it after the animation - e.g. from the
+            /// completion via `settleScrollAtNewestMessage` - snaps the date
+            /// header (and the content around it) to the new position instantly
+            /// instead of moving along with the insert
+            self.updateTopContentInsetToAnchorContentAtBottom()
+
             tableView.contentOffset = CGPoint(x: tableView.contentOffset.x,
-                                              y: targetOffsetY)
+                                              y: self.bottomOffsetY(for: tableView))
+
+            newSectionHeaderView?.transform = .identity
         } completion: { _ in
             /// self-sizing rows can refine heights while the offset glides -
             /// re-land on the true bottom once the entrance settles
             self.settleScrollAtNewestMessage()
-        }
-        
-        guard isNewSectionAdded,
-              let headerView = tableView.headerView(forSection: tableView.numberOfSections - 1) else { return true }
-        
-        headerView.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
-        UIView.animate(withDuration: 0.3, delay: 0.1) {
-            headerView.transform = .identity
         }
         
         return true
