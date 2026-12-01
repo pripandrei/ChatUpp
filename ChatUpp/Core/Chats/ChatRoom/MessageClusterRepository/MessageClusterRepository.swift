@@ -34,9 +34,18 @@ final class MessageClusterRepository: MessageClusterRepositoryProtocol
         var dateToClusterIndex: [Date: Int] = Dictionary(
             uniqueKeysWithValues: tempClusters.enumerated().map { ($0.element.date, $0.offset) }
         )
+        /// ids of the messages already part of the conversation, so a
+        /// message is inserted only once (messages sent while offline and
+        /// re-delivered/re-fetched once the network is back must not be
+        /// inserted into the conversation again)
+        var existingMessageIDs = Set(
+            tempClusters.flatMap { $0.items }.compactMap { $0.message?.id }
+        )
         
         for message in messages {
             guard let date = message.timestamp.formatToYearMonthDay() else { continue }
+            guard !existingMessageIDs.contains(message.id) else { continue }
+            existingMessageIDs.insert(message.id)
             let newItem = MessageItem(message: message)
             
             let clusterIndex: Int
