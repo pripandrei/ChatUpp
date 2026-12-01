@@ -45,6 +45,21 @@ extension View
                          prompt: Text(verbatim: placeholder).foregroundColor(Color(ColorScheme.textFieldPlaceholderColor)))
         .foregroundStyle(Color(ColorScheme.textFieldTextColor))
     }
+    
+    @ViewBuilder
+    func glassCapsule(withCustomColor: Color = .blue) -> some View
+    {
+        if #available(iOS 26.0, *)
+        {
+            self.glassEffect(.regular.interactive())
+        } else {
+            self.background {
+                BlurView(style: .systemThinMaterialDark)
+                    .background(Color(ColorScheme.incomingReplyToMessageBackgroundColor).opacity(0.5))
+                    .clipShape(.capsule)
+            }
+        }
+    }
 }
 
 struct AlertModifier: ViewModifier

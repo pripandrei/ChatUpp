@@ -16,13 +16,6 @@ struct ThemeSelectionScreen: View
     var body: some View
     {
         VStack {
-            HStack
-            {
-                cancelButton()
-                    .padding(.leading, 20)
-                    .padding(.top, 30)
-                Spacer()
-            }
             Spacer()
 
             VStack {
@@ -50,28 +43,44 @@ struct ThemeSelectionScreen: View
                 .clipped()
                 .ignoresSafeArea(.all, edges: .all)
         }
+        .toolbar {
+            
+            ToolbarItem(placement: .topBarLeading)
+            {
+                cancelButton
+            }
+        }
     }
 }
 
 extension ThemeSelectionScreen
 {
-    private func cancelButton() -> some View
+    @ViewBuilder
+    private var cancelButton: some View
     {
-        Button {
-            dismiss.callAsFunction()
-        } label: {
-            ZStack {
-                BlurView(style: .systemThinMaterialDark)
-                    .background(Color(ColorScheme.incomingReplyToMessageBackgroundColor).opacity(0.5))
-                    .clipShape(Capsule(style: .circular))
-                
-                Text("Cancel")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
+        if #available(iOS 26.0, *)
+        {
+            Button("Cancel") {
+                dismiss.callAsFunction()
             }
-            .frame(width: 65, height: 25)
+        } else {
+            Button {
+                dismiss.callAsFunction()
+            } label: {
+                Text("Cancel")
+                    .fixedSize()
+                    .font(.system(size: 17, weight: .regular))
+                    .foregroundStyle(.white)
+                    .padding(13)
+                    .clipShape(.capsule)
+                    .background {
+                        BlurView(style: .systemThinMaterialDark)
+                            .background(Color(ColorScheme.incomingReplyToMessageBackgroundColor).opacity(0.5))
+                            .clipShape(Capsule(style: .circular))
+                    }
+            }
+            .buttonStyle(.plain)
         }
-        .buttonStyle(.plain)
     }
     
     private func ApplyButton() -> some View
@@ -80,22 +89,18 @@ extension ThemeSelectionScreen
             viewModel.applySelectedTheme()
             dismiss()
         } label: {
-            ZStack {
-                BlurView(style: .systemThinMaterialDark)
-                    .background(Color(ColorScheme.incomingReplyToMessageBackgroundColor).opacity(0.5))
-                    .clipShape(RoundedRectangle(cornerRadius: 10.0))
-                
-                Text("Apply For All Chats")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            .frame(height: 45)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 20)
+            let color = Color(ColorScheme.incomingReplyToMessageBackgroundColor)
+            Text("Apply For All Chats")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(height: 55)
+                .frame(maxWidth: .infinity)
+                .glassCapsule(withCustomColor: color)
+                .padding(.horizontal, 30)
         }
         .buttonStyle(.plain)
     }
-    
+ 
     private func MessageBubble(alignment: MessageAligment) -> some View
     {
         let color = alignment == .trailing ? Color(ColorScheme.outgoingMessageBackgroundColor) :
