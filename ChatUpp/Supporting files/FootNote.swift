@@ -105,7 +105,7 @@
 ///
 /// KeyboardService is used only to get the height of the keyboard from current device that the app is running on.
 /// Explanation: keyboard notification (UIResponder.keyboardWillShowNotification) systeam can be triggered multiple times per show/hidde action, and also provide with incorrect (not final) value of keyboard height.
-/// So we extract only once, on app run, the correct height via KeyboardService, and use it instead.
+/// So we extract only once, on first real keyboard show, the correct height via KeyboardService, and use it instead.
 
 //MARK: - [16]
 //

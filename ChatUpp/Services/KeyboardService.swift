@@ -16,8 +16,6 @@ class KeyboardService: NSObject
     var measuredSize: CGRect = CGRect.zero
     var isKeyboardVisible: Bool = false
 
-    private var tempTextField: UITextField?
-    
     var keyboardHeight: CGFloat
     {
         return measuredSize.size.height
@@ -35,17 +33,6 @@ class KeyboardService: NSObject
                            name: UIResponder.keyboardDidHideNotification,
                            object: nil)
     }
-
-    private func observeKeyboard()
-    {
-        self.tempTextField = UITextField()
-        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-           let window = windowScene.windows.first
-        {
-            window.addSubview(tempTextField!)
-        }
-        tempTextField?.becomeFirstResponder()
-    }
     
     @objc private func keyboardDidHidde(_ notification: Notification)
     {
@@ -62,16 +49,12 @@ class KeyboardService: NSObject
         else { return }
         
         measuredSize = value.cgRectValue
-        tempTextField?.resignFirstResponder()
-        tempTextField?.removeFromSuperview()
-        tempTextField = nil
     }
 
     override init()
     {
         super.init()
         observeKeyboardNotifications()
-        observeKeyboard()
     }
 
     deinit {
