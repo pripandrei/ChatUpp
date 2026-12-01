@@ -1267,7 +1267,6 @@ extension ChatRoomViewModel
                 }
             }
         }
-        realmService?.removeMessagesFromRealm(messages: messages)
         
         /// If the deleted messages were the last unseen ones the divider was
         /// inserted for, drop the "Unread Messages" divider (it is removed
@@ -1282,6 +1281,7 @@ extension ChatRoomViewModel
             }
         }
         
+        realmService?.removeMessagesFromRealm(messages: messages)
         self.datasourceUpdateType.send(.fade)
     }
     
