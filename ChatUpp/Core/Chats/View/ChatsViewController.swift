@@ -256,7 +256,7 @@ extension ChatsViewController
             Utilities.windowRoot?.chatsNavigationController?.popToRootViewController(animated: true)
         }
         
-        self.tableView.deleteRows(at: [removedIndex], with: .none)
+        self.tableView.deleteRows(at: [removedIndex], with: .fade)
     }
 }
 
