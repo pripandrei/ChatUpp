@@ -1400,15 +1400,6 @@ extension ChatRoomViewController
     
     private func updateUIOnNewMessageCreation(_ messageType: MessageType)
     {
-        /// always applied instantly (.none): the entrance is handled entirely
-        /// by `animateNewestCellInsertion` (slide-in reveal or the animated
-        /// flight to the inserted row). An animated diffable insert at the
-        /// resting offset triggers UIKit's implicit scroll-to-inserted-cell
-        /// animation, which lands the message about mid-screen instead of
-        /// pinned above the input bar - See FootNote.swift [16]
-        dataSourceManager.configureSnapshot(animationType: .none)
-        let didAnimateInsertion = handleNewMessageDisplay()
-        print("CRBUG send: type=\(messageType) didAnimate=\(didAnimateInsertion) offset=\(rootView.tableView.contentOffset.y) content=\(rootView.tableView.contentSize.height) bounds=\(rootView.tableView.bounds.height) adjBottom=\(rootView.tableView.adjustedContentInset.bottom) targetBottom=\(bottomOffsetY(for: rootView.tableView))")
         var wasInputBarExpanded = false
         
         switch messageType
@@ -1421,15 +1412,40 @@ extension ChatRoomViewController
         }
         closeInputBarHeaderView()
         
-        if !didAnimateInsertion {
-            scheduleScrollToNewestFlight()
-        } else if wasInputBarExpanded {
-            /// the input bar collapse shifted the table by the same delta, which only
-            /// keeps the newest message anchored to the bar. The insertion reveal is
-            /// applied before that shift, so the table is brought to the bottom once
-            /// the shift settles.
-            executeAfter(seconds: 0.3) {
-                self.scrollToNewestMessage(animated: true)
+        if wasInputBarExpanded
+        {
+            /// the multi-line input bar collapse (0.1s delay + 0.15s height
+            /// animation, plus the 0.1s debounced inset / offset shift) moves
+            /// the table WHILE a reveal would run - the two animations fight
+            /// over the content offset and the message pops into its final
+            /// position. The whole insertion (snapshot apply + reveal) is
+            /// deferred until the collapse has settled: the row then
+            /// materializes and receives its entrance transform inside the
+            /// same runloop turn, so it is never rendered at its final
+            /// position before the slide. Applying the snapshot earlier is
+            /// not an option - the collapse's layout passes would display
+            /// the row at its resting spot for a fraction of a second
+            /// before the delayed reveal moves it.
+            executeAfter(seconds: 0.3)
+            {
+                /// always applied instantly (.none): the entrance is handled
+                /// entirely by `animateNewestCellInsertion` (slide-in reveal
+                /// or the animated flight to the inserted row). An animated
+                /// diffable insert at the resting offset triggers UIKit's
+                /// implicit scroll-to-inserted-cell animation, which lands
+                /// the message about mid-screen instead of pinned above the
+                /// input bar - See FootNote.swift [16]
+                self.dataSourceManager.configureSnapshot(animationType: .none)
+                if !self.handleNewMessageDisplay() {
+                    self.scheduleScrollToNewestFlight()
+                }
+            }
+        } else {
+            /// always applied instantly (.none): see the comment in the
+            /// expanded-input branch above
+            dataSourceManager.configureSnapshot(animationType: .none)
+            if !handleNewMessageDisplay() {
+                scheduleScrollToNewestFlight()
             }
         }
     }
