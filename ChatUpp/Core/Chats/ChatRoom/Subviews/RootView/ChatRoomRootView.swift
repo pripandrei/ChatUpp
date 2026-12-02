@@ -847,9 +847,15 @@ extension ChatRoomRootView
             {
                 self.inputBarContainer.pinBlurTopConstraint(to: self.inputBarHeader!)
                 self.inputBarHeader?.transform = .identity
-                self.updateTableViewContentAttributes(isInputBarHeaderRemoved: false)
                 self.scrollToBottomBtnBottomConstraint.constant -= 45
+                /// the forced layout runs BEFORE the table's inset / offset are
+                /// shifted (see `updateTableViewContentAttributes`): it both
+                /// gives the table's bottom-inset update the header's real,
+                /// already-laid-out height, and avoids tiling the table for the
+                /// final offset - which would evict the cells that are still
+                /// leaving the viewport and blank them for the animation
                 self.layoutIfNeeded()
+                self.updateTableViewContentAttributes(isInputBarHeaderRemoved: false)
             }
         } else {
             self.inputBarHeader?.applyMode(mode)

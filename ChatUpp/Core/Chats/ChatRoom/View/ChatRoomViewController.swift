@@ -411,9 +411,14 @@ final class ChatRoomViewController: UIViewController
                 /// FootNote.swift [16]) which would drag the user down - so
                 /// batch arrivals apply instantly as well. (`.top` gap-fills
                 /// are excluded - they rely on their own offset compensation.)
-                if updateType == .bottom,
-                   abs(self.bottomOffsetY(for: self.rootView.tableView)
-                       - self.rootView.tableView.contentOffset.y) > 40
+                /// must be captured BEFORE the snapshot apply: the arriving
+                /// rows grow the content below the viewport, so after the apply
+                /// the table no longer rests on the bottom offset even though
+                /// the user was anchored there
+                let wasAnchoredAtBottom = abs(self.bottomOffsetY(for: self.rootView.tableView)
+                    - self.rootView.tableView.contentOffset.y) <= 40
+
+                if updateType == .bottom, !wasAnchoredAtBottom
                 {
                     updateType = .none
                 }
@@ -421,7 +426,14 @@ final class ChatRoomViewController: UIViewController
 
                 self.dataSourceManager.configureSnapshot(animationType: updateType)
 
+                /// the reveal / bottom flight is only for a user anchored at
+                /// the bottom: a receiver scrolled up - even slightly, with the
+                /// newest message just hidden behind the input bar - must keep
+                /// their scroll position. "Visible" in UIKit terms also counts
+                /// cells sitting under the input bar, which used to teleport
+                /// such a user to the bottom on every remote arrival.
                 if isUpdateAnimationNone,
+                   wasAnchoredAtBottom,
                    self.handleNewMessageDisplay()
                 {
                     /// the entrance flow owns the flexible top inset update:
@@ -898,38 +910,6 @@ extension ChatRoomViewController
         }
     }
 
-    /// brings a sender who is scrolled up back to the newest message with an
-    /// explicitly animated offset glide (same easing character as the
-    /// at-bottom slide-in reveal, so both send cases read as one motion).
-    /// `setContentOffset(animated:)` is not used here: its internal easing
-    /// covers a long distance in a fixed, very short interval - which reads
-    /// as an instant teleport - and its fixed target is computed against a
-    /// possibly estimated content size, leaving an instant multi-pass snap in
-    /// `settleScrollAtNewestMessage` to cover the remaining error at the end.
-    private func glideTableViewToNewestMessage()
-    {
-        let tableView = rootView.tableView
-        tableView.layoutIfNeeded()
-
-        UIView.animate(withDuration: 0.35,
-                       delay: 0,
-                       options: [.beginFromCurrentState, .curveEaseInOut])
-        {
-            tableView.contentOffset = CGPoint(x: tableView.contentOffset.x,
-                                              y: self.bottomOffsetY(for: tableView))
-        } completion: { _ in
-            /// the user grabbed the table mid-glide - their drag owns the
-            /// offset now, no automatic re-landing
-            guard !tableView.isTracking,
-                  !tableView.isDragging,
-                  !tableView.isDecelerating else { return }
-
-            /// self-sizing rows can refine heights while the offset glides -
-            /// re-land on the true bottom once the glide settles
-            self.settleScrollAtNewestMessage()
-        }
-    }
-    
     /// Row removals must not run through an animated diffable apply: the row
     /// removal and the flexible top inset update (contentSize shrinks) land at
     /// an indeterminate order relative to each other, leaving the final offset
@@ -1532,18 +1512,29 @@ extension ChatRoomViewController
         }
     }
 
-    /// the sender is scrolled away from the bottom: glide back to the newest
-    /// message with animation. While the input-bar header (image preview) is
-    /// dismissing - a ~0.3s transition that animates insets and offset on its
-    /// own - the glide must wait for it, otherwise the two animations fight
-    /// over the content offset.
+    /// the sender is scrolled away from the bottom: fly back to the newest
+    /// message with a native animated scroll. While the input-bar header
+    /// (image preview) is dismissing - a ~0.3s transition that animates insets
+    /// and offset on its own - the flight must wait for it, otherwise the two
+    /// animations fight over the content offset.
+    ///
+    /// The native `setContentOffset(_:animated:)` flight is used instead of a
+    /// `UIView.animate` offset glide on purpose: a UIView-driven offset
+    /// presentation is a raw CA interpolation that is never re-clamped against
+    /// the real content, so on a self-sizing table (estimates resolving into
+    /// real heights mid-flight, e.g. the generous image estimates) the
+    /// viewport slides past the true content end and the cells along the way
+    /// render blank until the flight settles. The scroll view's own animated
+    /// scroll manages offset vs. content size - and loads cells - exactly
+    /// like a user-driven scroll, and `scrollViewDidEndScrollingAnimation`
+    /// re-lands the view on the true bottom via `settleScrollAtNewestMessage`.
     private func scrollToNewestMessageAfterPendingTransitions()
     {
         if rootView.inputBarHeader != nil
         {
             scheduleScrollToNewestFlight()
         } else {
-            glideTableViewToNewestMessage()
+            scrollToNewestMessage(animated: true)
         }
     }
 
@@ -1749,8 +1740,15 @@ extension ChatRoomViewController
             let maxOffsetY = max(minOffsetY,
                                  tableView.contentSize.height - tableView.bounds.height + tableView.adjustedContentInset.bottom)
             tableView.contentOffset.y = min(max(previousOffsetY + insetDelta, minOffsetY), maxOffsetY)
-            
-            self.rootView.layoutIfNeeded()
+
+            /// NO forced layout after the inset / offset model changes: the
+            /// input bar was already laid out by `changes()`, which runs while
+            /// the table's inset / offset still hold their pre-animation
+            /// values. A layout pass here would tile the table for the FINAL
+            /// offset and evict the cells that are only now leaving the
+            /// viewport - during the animation the vacating top region renders
+            /// blank, because those cells are already gone from the table
+            /// while its offset presentation is still sliding across them.
         }
     }
     
@@ -1792,8 +1790,13 @@ extension ChatRoomViewController
             let maxOffsetY = max(minOffsetY,
                                  tableView.contentSize.height - tableView.bounds.height + tableView.adjustedContentInset.bottom)
             tableView.contentOffset.y = min(max(previousOffsetY + insetDelta, minOffsetY), maxOffsetY)
-            
-            self.rootView.layoutIfNeeded()
+
+            /// NO forced layout after the inset / offset model changes - same
+            /// reason as in `updateTableLayoutAlongsideKeyboard`: it would tile
+            /// the table for the final offset and blank the cells that are
+            /// still leaving the viewport during the animation. The input bar
+            /// is laid out by `changes()` instead, before the inset / offset
+            /// are touched.
         } completion: { finished in
             completion?(finished)
         }
