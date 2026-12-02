@@ -488,6 +488,21 @@ final class TextImageMessageCell: UITableViewCell
     
     private func updateMessage(fieldValue: MessageObservedProperty)
     {
+        /// seen status updates only swap the check-mark icon (the mark's width
+        /// is reserved, so the cell's height cannot change): applied
+        /// immediately, without the 1s delay below (which exists for the
+        /// edited-text reveal animation) and without `onRelayoutNeeded` - the
+        /// table's cached row heights / content size must stay in sync
+        switch fieldValue
+        {
+        case .messageSeen, .seenBy:
+            messageComponentsView.messageComponentsStackView.setNeedsLayout()
+            messageComponentsView.configureMessageSeenStatus()
+            return
+        default:
+            break
+        }
+        
         executeAfter(seconds: 1.0) { [weak self] in
             guard let self = self else { return }
             self.messageLabel?.messageUpdateType = .edited
@@ -510,13 +525,6 @@ final class TextImageMessageCell: UITableViewCell
             case .isEdited:
                 self.messageComponentsView.updateEditedLabel()
                 self.handleMessageLayout()
-            case .messageSeen, .seenBy:
-                self.messageComponentsView.messageComponentsStackView.setNeedsLayout()
-                self.messageComponentsView.configureMessageSeenStatus()
-                
-                if self.contentViewModel.message?.type != .image {
-                    self.handleMessageLayout()
-                }
             case .reactions:
                 if cellViewModel.message?.type != .image
                 {

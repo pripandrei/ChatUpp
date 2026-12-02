@@ -73,18 +73,6 @@ final class MessageCellViewModel
     
     /// internal functions
     ///
-    func getModifiedValueOfMessage(_ newMessage: Message) -> MessageValueModification?
-    {
-        if message?.messageBody != newMessage.messageBody {
-            return .text
-        } else if message?.messageSeen != newMessage.messageSeen {
-            return .seenStatus
-        } else if message?.reactions.count != newMessage.reactions.count {
-            return .reactions
-        }
-        return nil
-    }
-    
     func updateMessage(_ message: Message)
     {
         self.message = message

@@ -19,6 +19,12 @@ final class MessageComponentsView: UIView
     weak private var viewModel: MessageComponentsViewModel!
     private(set) var messageComponentsStackView: UIStackView = UIStackView()
     private var seenStatusMark = YYLabel()
+    /// the mark's width is reserved (the double check-mark icon is wider than
+    /// the single one) so that a seen-status change cannot alter the message
+    /// bubble's layout: a height change performed directly inside the cell
+    /// would desync the table view's cached row heights / content size
+    private var seenStatusMarkWidthConstraint: NSLayoutConstraint!
+    static let seenStatusMarkReservedWidth: CGFloat = 14
     private var editedLabel: UILabel = UILabel()
     private(set) var timeStamp = YYLabel()
     
@@ -52,6 +58,11 @@ final class MessageComponentsView: UIView
         messageComponentsStackView.spacing = 3
         messageComponentsStackView.clipsToBounds = true
         messageComponentsStackView.translatesAutoresizingMaskIntoConstraints = false
+        
+        seenStatusMark.textAlignment = .center
+        seenStatusMarkWidthConstraint = seenStatusMark.widthAnchor
+            .constraint(equalToConstant: 0)
+        seenStatusMarkWidthConstraint.isActive = true
         
         
         NSLayoutConstraint.activate([
@@ -159,7 +170,7 @@ extension MessageComponentsView
 {
     var componentsWidth: CGFloat
     {
-        let sideWidth = viewModel.componentsContext == .outgoing ? seenStatusMark.intrinsicContentSize.width : 0.0
+        let sideWidth = viewModel.componentsContext == .outgoing ? Self.seenStatusMarkReservedWidth : 0.0
         return timeStamp.intrinsicContentSize.width + sideWidth + editedMessageWidth + 4.0
     }
     
@@ -187,6 +198,9 @@ extension MessageComponentsView
     {
         cleanupContent()
         self.viewModel = viewModel
+        seenStatusMarkWidthConstraint.constant = viewModel.componentsContext == .outgoing
+            ? Self.seenStatusMarkReservedWidth
+            : 0
         timeStamp.text = viewModel.timestamp
         updateEditedLabel()
         configureMessageSeenStatus()

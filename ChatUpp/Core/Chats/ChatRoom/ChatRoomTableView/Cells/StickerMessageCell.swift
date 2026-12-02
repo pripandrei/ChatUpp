@@ -247,11 +247,19 @@ final class StickerMessageCell: UITableViewCell
     
     // MARK: - Updates
     private func updateMessage(fieldValue: MessageObservedProperty) {
+        /// seen status updates are applied immediately - see
+        /// `TextImageMessageCell.updateMessage` for the reasoning
+        switch fieldValue {
+        case .messageSeen, .seenBy:
+            stickerComponentsView.messageComponentsStackView.setNeedsLayout()
+            stickerComponentsView.configureMessageSeenStatus()
+            return
+        default:
+            break
+        }
+        
         executeAfter(seconds: 1.0, block: { [weak self] in
             switch fieldValue {
-            case .messageSeen, .seenBy:
-                self?.stickerComponentsView.messageComponentsStackView.setNeedsLayout()
-                self?.stickerComponentsView.configureMessageSeenStatus()
             case .reactions:
                 if self?.manageReactionsSetup() == .updateInPlace
                 {

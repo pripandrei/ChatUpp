@@ -28,34 +28,6 @@ enum DatasourceRowAnimation
     }
 }
 
-enum MessageValueModification
-{
-    case text
-    case seenStatus
-    case reactions
-    
-    var animationType: UITableView.RowAnimation {
-        switch self {
-        case .text: return .left
-        case .seenStatus: return .none
-        case .reactions: return .none
-        }
-    }
-}
-
-enum MessagesUpdateType: Hashable
-{
-    case added([MessageCellViewModel])
-    case updated([MessageCellViewModel])
-    case removed([MessageCellViewModel])
-}
-
-enum MessageChangeType: Hashable {
-    case modified(IndexPath, MessageValueModification)
-    case added(IndexPath)
-    case removed(IndexPath, isLastItemInSection: Bool)
-}
-
 enum MessageFetchStrategy
 {
     case ascending(startAtMessage: Message?, included: Bool)

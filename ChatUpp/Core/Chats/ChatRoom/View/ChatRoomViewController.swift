@@ -50,7 +50,10 @@ final class ChatRoomViewController: UIViewController
     
     private var messageImage: UIImage? = nil
     private var shouldIgnoreUnseenMessagesUpdate: Bool = false
-    private var lastSeenStatusCheckUpdate: Date = Date()
+    /// all scroll-event driven unseen-message checks funnel through this
+    /// subject: it is throttled (leading + latest) so rapid scroll events
+    /// coalesce into one check per 0.2s instead of spawning a sync task each
+    private let unseenMessagesCheckTrigger = PassthroughSubject<Void, Never>()
     
     private var dataSourceManager : ConversationDataSourceManager!
     private var customNavigationBar :ChatRoomNavigationBar!
@@ -343,6 +346,12 @@ final class ChatRoomViewController: UIViewController
                 
                 let shouldBeVisible = isEmpty
                 self?.rootView.toggleVoiceRecButtonVisibility(shouldBeVisible)
+            }.store(in: &subscriptions)
+        
+        unseenMessagesCheckTrigger
+            .throttle(for: .milliseconds(200), scheduler: DispatchQueue.main, latest: true)
+            .sink { [weak self] _ in
+                self?.updateSeenStatusForVisibleMessages()
             }.store(in: &subscriptions)
         
         viewModel.messageClusterRepository.$messageClusters
@@ -2303,13 +2312,9 @@ extension ChatRoomViewController: UIScrollViewDelegate
             return
         }
 
-        /// fire updates every > 0.3 time
-        if Date().timeIntervalSince(lastSeenStatusCheckUpdate) > 0.2
-        {
-            self.lastSeenStatusCheckUpdate = Date()
-            
-            triggerUpdateUnseenMessagesCheck()
-        }
+        /// the check itself is throttled inside the trigger subject's
+        /// subscription (0.2s, leading + latest)
+        triggerUpdateUnseenMessagesCheck()
 
         /// Toggle scrollToBottom badge
         /// Only actual user scrolling reveals the badge. Programmatic scrolls
@@ -2341,8 +2346,6 @@ extension ChatRoomViewController: UIScrollViewDelegate
     
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool)
     {
-        self.lastSeenStatusCheckUpdate = Date()
-        
         triggerUpdateUnseenMessagesCheck()
 
         toggleSectionHeaderVisibility(isScrollActive: decelerate)
@@ -2398,6 +2401,13 @@ extension ChatRoomViewController: UIScrollViewDelegate
     
     private func triggerUpdateUnseenMessagesCheck()
     {
+        unseenMessagesCheckTrigger.send(())
+    }
+    
+    private func updateSeenStatusForVisibleMessages()
+    {
+        guard !shouldIgnoreUnseenMessagesUpdate else { return }
+        
         if viewModel.shouldHideJoinGroupOption
         {
             if let index = findNewestVisibleIndexPath()

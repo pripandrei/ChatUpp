@@ -295,11 +295,19 @@ final class VoiceMessageCell: UITableViewCell
     
     // MARK: - Updates
     private func updateMessage(fieldValue: MessageObservedProperty) {
+        /// seen status updates are applied immediately - see
+        /// `TextImageMessageCell.updateMessage` for the reasoning
+        switch fieldValue {
+        case .messageSeen, .seenBy:
+            messageComponentsView.messageComponentsStackView.setNeedsLayout()
+            messageComponentsView.configureMessageSeenStatus()
+            return
+        default:
+            break
+        }
+        
         executeAfter(seconds: 1.0, block: { [weak self] in
             switch fieldValue {
-            case .messageSeen, .seenBy:
-                self?.messageComponentsView.messageComponentsStackView.setNeedsLayout()
-                self?.messageComponentsView.configureMessageSeenStatus()
             case .reactions:
                 if self?.manageReactionsSetup() == .updateInPlace
                 {

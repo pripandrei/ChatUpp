@@ -10,13 +10,20 @@ import Foundation
 
 actor MessageSeenSyncService
 {
+    /// Returns `(updated, span)`: the number of messages marked as seen, and
+    /// the total count of messages scanned from the trigger message down to
+    /// the last marked one (already-seen messages in between are included).
+    /// The span - not the updated count - is what the remote update must
+    /// cover: the group-chat remote query has no "unseen" filter, so limiting
+    /// it to the updated count alone would skip messages whenever some
+    /// newer messages were already seen (leaving unseen "holes" behind).
     func updateLocally(chat: ThreadSafe<Chat>,
                        authUserID: String,
                        isGroup: Bool,
-                       timestamp: Date) -> Int
+                       timestamp: Date) -> (updated: Int, span: Int)
     {
         guard let chat = RealmDatabase.shared.resolveThreadSafeObject(threadSafeObject: chat) else
-        { return 0 }
+        { return (0, 0) }
         
         var predicate: NSPredicate
         
@@ -33,23 +40,28 @@ actor MessageSeenSyncService
             .filter(predicate)
             .sorted(byKeyPath: "timestamp", ascending: false)
         
-        var updateCount: Int = 0
+        /// no early break on the first already-seen message: a previously
+        /// created "hole" (older unseen message below newer seen ones) would
+        /// stop the scan and those messages would stay unseen forever
+        var updatedCount: Int = 0
+        var span: Int = 0
         
         RealmDatabase.shared.update
         {
-            for message in messages
+            for (index, message) in messages.enumerated()
             {
-                if message.messageSeen == true || message.seenBy.contains(authUserID) { break }
+                if message.messageSeen == true || message.seenBy.contains(authUserID) { continue }
                 
                 if isGroup {
                     message.seenBy.append(authUserID)
                 } else {
                     message.messageSeen = true
                 }
-                updateCount += 1
+                updatedCount += 1
+                span = index + 1
             }
         }
-        return updateCount
+        return (updatedCount, span)
     }
     
     func updateRemote(startingFrom startMessageID: String,

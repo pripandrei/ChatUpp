@@ -532,14 +532,13 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         let threadSafeChat1 = RealmDatabase.shared.makeThreadSafeObject(object: chat)
 
         // 2. LOCAL seen update
-        let updatedMessagesCount = await messagesSeenStatusUpdater.updateLocally(
+        let updateResult = await messagesSeenStatusUpdater.updateLocally(
             chat: threadSafeChat1,
             authUserID: authUser.uid,
             isGroup: isGroup,
             timestamp: message.timestamp
         )
-        RealmDatabase.shared.refresh()
-        guard updatedMessagesCount > 0 else {
+        guard updateResult.updated > 0 else {
             return .success(0)
         }
 
@@ -548,10 +547,10 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
             startingFrom: message.id,
             chatID: chat.id,
             seenByUser: isGroup ? authUser.uid : nil,
-            limit: updatedMessagesCount
+            limit: updateResult.span
         )
         
-        return .success(updatedMessagesCount)
+        return .success(updateResult.updated)
     }
     
     /// Returns the index path of the OLDEST unseen message.
