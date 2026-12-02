@@ -1321,7 +1321,7 @@ extension ChatRoomViewController
     private func clearTextViewInput()
     {
         removeTextViewText()
-        inputMessageTextViewDelegate.invalidateTextViewSize()
+        inputMessageTextViewDelegate.invalidateTextViewSize(immediately: true)
         callTextViewDidChange()
     }
     
@@ -1407,6 +1407,41 @@ extension ChatRoomViewController
         case .text, .imageText:
             /// read before the input bar collapses back to a single line
             wasInputBarExpanded = inputMessageTextViewDelegate.messageTextViewNumberOfLines > 1
+            if wasInputBarExpanded
+            {
+                let previousLineCount = inputMessageTextViewDelegate.messageTextViewNumberOfLines
+                /// the delegate's line count is updated here so the debounced
+                /// pipeline event for this same collapse is skipped by the
+                /// staleness guard in `adjustTableViewContent` - the table's
+                /// bottom inset is corrected below instead, without the 0.1s
+                /// typing debounce
+                inputMessageTextViewDelegate.updateLinesNumber(1)
+                
+                if rootView.greetingView != nil
+                {
+                    rootView.updateGreetingLineLift(self.greetingLineLift)
+                }
+                
+                /// the bottom inset is brought to the collapsed bar height
+                /// inside the same 0.15s animation as the bar's own height
+                /// collapse. The inset change alone would make the scroll view
+                /// clamp the bottom-anchored offset instantly (content jump) -
+                /// the offset is re-set to its pre-clamp value inside the same
+                /// transaction, so the content stays visually put while the
+                /// bar drops, and the insertion reveal then slides the message
+                /// up into the freed space.
+                let tableView = rootView.tableView
+                let lineDelta = CGFloat(1 - previousLineCount)
+                let previousOffsetY = tableView.contentOffset.y
+                
+                UIView.animate(withDuration: 0.15)
+                {
+                    let collapsedInset = tableView.contentInset.bottom + (self.rootView.messageTextView.font!.lineHeight * lineDelta)
+                    tableView.contentInset.bottom = collapsedInset
+                    tableView.verticalScrollIndicatorInsets.bottom = collapsedInset
+                    tableView.contentOffset = CGPoint(x: tableView.contentOffset.x, y: previousOffsetY)
+                }
+            }
             clearTextViewInput()
         default: break
         }
@@ -1414,9 +1449,9 @@ extension ChatRoomViewController
         
         if wasInputBarExpanded
         {
-            /// the multi-line input bar collapse (0.1s delay + 0.15s height
-            /// animation, plus the 0.1s debounced inset / offset shift) moves
-            /// the table WHILE a reveal would run - the two animations fight
+            /// the multi-line input bar collapse (0.15s height animation plus
+            /// the matching inset / offset shift) moves the table WHILE a
+            /// reveal would run - the two animations fight
             /// over the content offset and the message pops into its final
             /// position. The whole insertion (snapshot apply + reveal) is
             /// deferred until the collapse has settled: the row then
@@ -1426,7 +1461,7 @@ extension ChatRoomViewController
             /// not an option - the collapse's layout passes would display
             /// the row at its resting spot for a fraction of a second
             /// before the delayed reveal moves it.
-            executeAfter(seconds: 0.3)
+            executeAfter(seconds: 0.15)
             {
                 /// always applied instantly (.none): the entrance is handled
                 /// entirely by `animateNewestCellInsertion` (slide-in reveal
@@ -1724,6 +1759,12 @@ extension ChatRoomViewController
         let textView = rootView.messageTextView
         let tableView = rootView.tableView
         let numberOfAddedLines = CGFloat(numberOfLines - currentNumberOfLines)
+        
+        /// the send path collapses the input bar immediately (see
+        /// `updateUIOnNewMessageCreation`) and adjusts the table directly -
+        /// the debounced pipeline event for that same change arrives later
+        /// and its inset / offset shift must not run a second time
+        guard numberOfLines != inputMessageTextViewDelegate.messageTextViewNumberOfLines else { return }
         
         inputMessageTextViewDelegate.updateLinesNumber(numberOfLines)
         

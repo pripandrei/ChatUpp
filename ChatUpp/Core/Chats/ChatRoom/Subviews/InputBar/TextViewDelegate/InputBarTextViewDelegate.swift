@@ -16,6 +16,7 @@ final class InputBarTextViewDelegate: NSObject, UITextViewDelegate
     private(set) var lineNumberModificationSubject = PassthroughSubject<(Int,Int), Never>()
     private(set) var textViewDidBeginEditing = PassthroughSubject<Bool, Never>()
     private var _invalidateTextViewSize: Bool = false
+    private var _pendingHeightAnimationDelay: Double = 0.1
     @Published private(set) var isTextViewEmpty = true
     
     convenience init(view: ChatRoomRootView) {
@@ -77,13 +78,14 @@ final class InputBarTextViewDelegate: NSObject, UITextViewDelegate
     
     private func animateTextViewHeightChange(height: Double)
     {
-        UIView.animate(withDuration: 0.15, delay: 0.1) {
+        UIView.animate(withDuration: 0.15, delay: _pendingHeightAnimationDelay) {
             self.conversationView.textViewHeightConstraint.constant = height
             self.conversationView.layoutIfNeeded()
         } completion: { _ in
             let caretPosition = self.conversationView.messageTextView.selectedRange.location
             self.conversationView.messageTextView.scrollRangeToVisible(NSRange(location: caretPosition, length: 0))
         }
+        _pendingHeightAnimationDelay = 0.1
     }
 }
 
@@ -118,8 +120,11 @@ extension InputBarTextViewDelegate
         return CGSize.init(width: CGFloat(fmaxf(Float(newSize.width), Float(fixedWidth))), height: newSize.height)
     }
     
-    func invalidateTextViewSize() {
+    func invalidateTextViewSize(immediately: Bool = false) {
         _invalidateTextViewSize = true
+        /// the 0.1s delay keeps the height animation aligned with the debounced
+        /// table adjustment while typing - the send path collapses without it
+        _pendingHeightAnimationDelay = immediately ? 0 : 0.1
     }
 }
 
