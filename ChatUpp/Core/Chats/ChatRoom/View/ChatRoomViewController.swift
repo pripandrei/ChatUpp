@@ -404,18 +404,23 @@ final class ChatRoomViewController: UIViewController
                 if !self.didFinishInitialScrollToUnseenIndexPathIfAny {
                     updateType = .none
                 }
-                let isUpdateAnimationNone = updateType == .none
-                let wasAtBottom = self.isNewestIndexPathVisible()
-                    || self.rootView.tableView.indexPathsForVisibleRows?.isEmpty == true
-                if isUpdateAnimationNone
+                /// the user scrolled away from the bottom: remote arrivals
+                /// must preserve their scroll position. An animated apply of
+                /// rows inserted below the viewport triggers UIKit's implicit
+                /// "scroll to make the inserted cell visible" action (See
+                /// FootNote.swift [16]) which would drag the user down - so
+                /// batch arrivals apply instantly as well. (`.top` gap-fills
+                /// are excluded - they rely on their own offset compensation.)
+                if updateType == .bottom,
+                   abs(self.bottomOffsetY(for: self.rootView.tableView)
+                       - self.rootView.tableView.contentOffset.y) > 40
                 {
-                    if !wasAtBottom {
-                        updateType = .automatic
-                    }
+                    updateType = .none
                 }
-                
+                let isUpdateAnimationNone = updateType == .none
+
                 self.dataSourceManager.configureSnapshot(animationType: updateType)
-                
+
                 if isUpdateAnimationNone,
                    self.handleNewMessageDisplay()
                 {
@@ -431,15 +436,15 @@ final class ChatRoomViewController: UIViewController
                 else
                 {
                     self.updateTopContentInsetToAnchorContentAtBottom()
-                    
-                    if isUpdateAnimationNone
-                    {
-                        /// the newest cell couldn't be revealed (e.g. inserted
-                        /// below the viewport) - fall back to the bottom flight
-                        self.scrollToBottom()
-                    }
+
+                    /// no bottom flight here: this path only runs for REMOTE
+                    /// message events (the sender's own messages are applied
+                    /// directly in `updateUIOnNewMessageCreation`). A received
+                    /// message lands below the viewport when the user is
+                    /// scrolled up - the user must keep their scroll position
+                    /// (the unread badge reflects the arrival instead).
                 }
-                
+
             }.store(in: &subscriptions)
         
         inputMessageTextViewDelegate.lineNumberModificationSubject
@@ -890,6 +895,38 @@ extension ChatRoomViewController
         print("CRBUG flight: scheduled delay=\(flightDelay) headerOpen=\(rootView.inputBarHeader != nil)")
         executeAfter(seconds: flightDelay) {
             self.scrollToNewestMessage(animated: true)
+        }
+    }
+
+    /// brings a sender who is scrolled up back to the newest message with an
+    /// explicitly animated offset glide (same easing character as the
+    /// at-bottom slide-in reveal, so both send cases read as one motion).
+    /// `setContentOffset(animated:)` is not used here: its internal easing
+    /// covers a long distance in a fixed, very short interval - which reads
+    /// as an instant teleport - and its fixed target is computed against a
+    /// possibly estimated content size, leaving an instant multi-pass snap in
+    /// `settleScrollAtNewestMessage` to cover the remaining error at the end.
+    private func glideTableViewToNewestMessage()
+    {
+        let tableView = rootView.tableView
+        tableView.layoutIfNeeded()
+
+        UIView.animate(withDuration: 0.35,
+                       delay: 0,
+                       options: [.beginFromCurrentState, .curveEaseInOut])
+        {
+            tableView.contentOffset = CGPoint(x: tableView.contentOffset.x,
+                                              y: self.bottomOffsetY(for: tableView))
+        } completion: { _ in
+            /// the user grabbed the table mid-glide - their drag owns the
+            /// offset now, no automatic re-landing
+            guard !tableView.isTracking,
+                  !tableView.isDragging,
+                  !tableView.isDecelerating else { return }
+
+            /// self-sizing rows can refine heights while the offset glides -
+            /// re-land on the true bottom once the glide settles
+            self.settleScrollAtNewestMessage()
         }
     }
     
@@ -1480,8 +1517,9 @@ extension ChatRoomViewController
                 /// the message about mid-screen instead of pinned above the
                 /// input bar - See FootNote.swift [16]
                 self.dataSourceManager.configureSnapshot(animationType: .none)
-                if !self.handleNewMessageDisplay() {
-                    self.scheduleScrollToNewestFlight()
+                if !self.handleNewMessageDisplay()
+                {
+                    self.scrollToNewestMessageAfterPendingTransitions()
                 }
             }
         } else {
@@ -1489,8 +1527,23 @@ extension ChatRoomViewController
             /// expanded-input branch above
             dataSourceManager.configureSnapshot(animationType: .none)
             if !handleNewMessageDisplay() {
-                scheduleScrollToNewestFlight()
+                scrollToNewestMessageAfterPendingTransitions()
             }
+        }
+    }
+
+    /// the sender is scrolled away from the bottom: glide back to the newest
+    /// message with animation. While the input-bar header (image preview) is
+    /// dismissing - a ~0.3s transition that animates insets and offset on its
+    /// own - the glide must wait for it, otherwise the two animations fight
+    /// over the content offset.
+    private func scrollToNewestMessageAfterPendingTransitions()
+    {
+        if rootView.inputBarHeader != nil
+        {
+            scheduleScrollToNewestFlight()
+        } else {
+            glideTableViewToNewestMessage()
         }
     }
 
