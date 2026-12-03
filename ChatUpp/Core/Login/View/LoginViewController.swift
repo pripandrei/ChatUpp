@@ -78,6 +78,16 @@ class LoginViewController: UIViewController, UINavigationControllerDelegate
                                                selector: #selector(appDidBecomeActive),
                                                name: UIApplication.didBecomeActiveNotification,
                                                object: nil)
+
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(appWillResignActive),
+                                               name: UIApplication.willResignActiveNotification,
+                                               object: nil)
+    }
+
+    @objc private func appWillResignActive()
+    {
+        player?.pause()
     }
     
     @objc private func appDidBecomeActive()
