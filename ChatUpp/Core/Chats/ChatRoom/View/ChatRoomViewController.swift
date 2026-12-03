@@ -181,14 +181,10 @@ final class ChatRoomViewController: UIViewController
         
         self.rootView.tableView.scrollToRow(at: indexPath, at: .top, animated: false)
         
-        /// `scrollToRow` is a programmatic scroll, so it does not reveal the
-        /// badge (see `scrollViewDidScroll`). Newer messages sit below the
-        /// divider, so the scroll-to-bottom badge must be shown explicitly -
-        /// and only when newer content is actually off-screen.
-        if !isNewestCellFullyVisible
-        {
-            toggleScrollBadgeButtonVisibility(shouldBeHidden: false)
-        }
+        /// the badge must stay hidden until the user scrolls: this initial
+        /// landing is a programmatic scroll (see `scrollViewDidScroll`), so
+        /// revealing the badge here would show it on open / on data arrival
+        /// even though the user never scrolled - only user scrolling reveals it
     }
 
     private func setupController()
@@ -901,6 +897,10 @@ extension ChatRoomViewController
            let headerView = tableView.headerView(forSection: tableView.numberOfSections - 1) {
             newSectionHeaderView = headerView
             headerView.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
+            /// the idle-state hiding in `willDisplayHeaderView` hides the pill
+            /// before this entrance - the header enters visible together with
+            /// its section's first message (pinned arrival)
+            (headerView as? SectionDateHeaderView)?.setDatePillVisible(true, animated: false)
         }
 
         UIView.animate(withDuration: 0.3,
@@ -2031,6 +2031,19 @@ extension ChatRoomViewController: UITableViewDelegate
     func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int)
     {
         view.isHidden = viewModel.conversationInitializationStatus == .inProgress
+        
+        /// a freshly realized (or recycled) header comes back at default
+        /// opacity 1 - reconcile it with the date-pill visibility rule (see
+        /// `toggleSectionHeaderVisibility`): a header held pinned over the
+        /// viewport top edge only shows its pill while scrolling is active,
+        /// and idle chat room opens / data applies that (re)create a pinned
+        /// header must not pop the pill into view - it only fades away on
+        /// the next scroll-end
+        let isScrollActive = tableView.isTracking || tableView.isDragging || tableView.isDecelerating
+        let viewportTopY = tableView.contentOffset.y + tableView.adjustedContentInset.top
+        let isOverlayPinnedHeader = tableView.rectForHeader(inSection: section).minY < viewportTopY - 0.5
+        (view as? SectionDateHeaderView)?.setDatePillVisible(isScrollActive || !isOverlayPinnedHeader,
+                                                             animated: false)
     }
     
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat
@@ -2531,11 +2544,16 @@ extension ChatRoomViewController
         
         /// Date pill visibility rules:
         /// - a pill sitting at its section's own start position on screen
-        ///   (the section begins inside the viewport) is always visible
+        ///   (the section begins inside the viewport) is always visible,
+        ///   even at rest
         /// - a pill whose section start has already scrolled above the
         ///   viewport top is held pinned over the content at the viewport
         ///   top edge by the table view - such a pill is only visible while
         ///   scrolling is active and fades out at rest
+        /// - the visibility is applied to the header's CONTENT, not to the
+        ///   header view: UITableView's floating-header machinery resets the
+        ///   header view's alpha to 1 on every layout pass (see
+        ///   `SectionDateHeaderView.setDatePillVisible`)
         let viewportTopY = tableView.contentOffset.y + tableView.adjustedContentInset.top
         
         for section in Set(visibleIndices.map(\.section))
@@ -2544,25 +2562,10 @@ extension ChatRoomViewController
             else { continue }
             
             let isOverlayPinnedHeader = tableView.rectForHeader(inSection: section).minY < viewportTopY - 0.5
-            let targetOpacity: Float = (isScrollActive || !isOverlayPinnedHeader) ? 1.0 : 0.0
+            let isPillVisible = isScrollActive || !isOverlayPinnedHeader
             
-            if withAnimation
-            {
-                /// an explicit UIView.animate animation is used here on
-                /// purpose: implicit CATransaction-based animations get
-                /// suppressed when the change happens inside UIKit's
-                /// scroll-event transaction (delegate callbacks of an active
-                /// scroll run with layer actions disabled), which collapsed
-                /// the fade to an instant jump. Explicit animations are not
-                /// affected by that suppression.
-                UIView.animate(withDuration: 0.35) {
-                    headerView.layer.opacity = targetOpacity
-                }
-            }
-            else
-            {
-                headerView.layer.opacity = targetOpacity
-            }
+            (headerView as? SectionDateHeaderView)?.setDatePillVisible(isPillVisible,
+                                                                       animated: withAnimation)
         }
     }
 }
