@@ -131,49 +131,6 @@ class CustomizedShadowButton: UIButton {
 }
 extension UIButton
 {
-//    static func makePriorToLiquidGlassToolbarItemButton(_ text: String?,
-//                                                        image: UIImage?,
-//                                                        sizeConstant: CGFloat,
-//                                                        action: Selector,
-//                                                        on target: UIViewController) -> UIButton
-//    {
-//        var configuration = UIButton.Configuration.plain()
-//        configuration.baseForegroundColor = .white
-//        configuration.image = image
-//        configuration.background.backgroundColor =  #colorLiteral(red: 0.2099263668, green: 0.151156038, blue: 0.2217666507, alpha: 1)
-//         
-//        // Capsule shape
-//        configuration.background.cornerRadius = sizeConstant / 2
-//        configuration.background.strokeWidth = 1
-//
-//        configuration.background.strokeColor =  #colorLiteral(red: 0.3804821372, green: 0.3410403132, blue: 0.3833082914, alpha: 1)
-//        
-//        if let text
-//        {
-//            configuration.attributedTitle = AttributedString(
-//                text,
-//                attributes: AttributeContainer([
-//                    .font: UIFont.systemFont(ofSize: 17, weight: .medium)
-//                ])
-//            )
-//        }
-//        
-//        let button = UIButton(configuration: configuration)
-//        
-//        button.translatesAutoresizingMaskIntoConstraints = false
-//        button.heightAnchor.constraint(equalToConstant: sizeConstant).isActive = true
-//
-//        button.addTarget(target, action: action, for: .touchUpInside)
-//        
-//        if image != nil && text == nil
-//        {
-//            // only image is passed so make button rounded
-//            button.widthAnchor.constraint(equalToConstant: sizeConstant).isActive = true
-//        }
-//        
-//        return button
-//    }
-    
     static func makePriorToLiquidGlassToolbarItemButton(_ text: String?,
                                                         image: UIImage?,
                                                         action: Selector,
