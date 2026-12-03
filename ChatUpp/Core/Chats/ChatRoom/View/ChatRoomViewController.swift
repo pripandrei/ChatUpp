@@ -540,6 +540,13 @@ final class ChatRoomViewController: UIViewController
         
         NotificationCenter.default.addObserver(
             self,
+            selector: #selector(keyboardFrameWillChange),
+            name: UIResponder.keyboardWillChangeFrameNotification,
+            object: nil
+        )
+        
+        NotificationCenter.default.addObserver(
+            self,
             selector: #selector(keyboardWillHide),
             name: UIResponder.keyboardWillHideNotification,
             object: nil
@@ -552,6 +559,7 @@ final class ChatRoomViewController: UIViewController
         else { return }
         
         /// See FootNote.swift [15]
+        KeyboardService.shared.update(from: notification as Notification)
         isKeyboardHidden = false
         
         if rootView.greetingView != nil
@@ -559,6 +567,31 @@ final class ChatRoomViewController: UIViewController
             self.rootView.toggleGreetingViewPosition(up: true,
                                                      lineLift: self.greetingLineLift)
         }
+        
+        updateTableLayoutAlongsideKeyboard(notification) {
+            self.rootView.updateInputBarBottomConstraint(toSize: -self.keyboardRiseHeight)
+        }
+    }
+    
+    /// A frame change while the keyboard is already up - emoji picker,
+    /// input mode switch, hardware / floating keyboard. `keyboardWillShow`
+    /// does not reliably re-fire for these, so the input bar and the table's
+    /// bottom padding are re-aligned here with the keyboard's own animation.
+    /// Pure shows are left to `keyboardWillShow` (this fires before it), and
+    /// the sticker panel / message preview own their choreography.
+    @objc private func keyboardFrameWillChange(notification: NSNotification)
+    {
+        guard let endFrame = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
+              endFrame.minY < UIScreen.main.bounds.maxY
+        else { return }
+        
+        guard !isKeyboardHidden,
+              rootView.stickerCollectionView == nil,
+              messageMenuPresenter == nil,
+              endFrame.height != KeyboardService.shared.keyboardHeight
+        else { return }
+        
+        KeyboardService.shared.update(from: notification as Notification)
         
         updateTableLayoutAlongsideKeyboard(notification) {
             self.rootView.updateInputBarBottomConstraint(toSize: -self.keyboardRiseHeight)

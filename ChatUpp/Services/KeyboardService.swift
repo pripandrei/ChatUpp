@@ -23,32 +23,39 @@ class KeyboardService: NSObject
 
     private func observeKeyboardNotifications()
     {
-        let center = NotificationCenter.default
-        center.addObserver(self,
-                           selector: #selector(self.keyboardDidShow),
-                           name: UIResponder.keyboardWillShowNotification,
-                           object: nil)
-        center.addObserver(self,
-                           selector: #selector(self.keyboardDidHidde),
-                           name: UIResponder.keyboardDidHideNotification,
-                           object: nil)
-    }
-    
-    @objc private func keyboardDidHidde(_ notification: Notification)
-    {
-        self.isKeyboardVisible = false
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(self.keyboardFrameWillChange),
+                                               name: UIResponder.keyboardWillChangeFrameNotification,
+                                               object: nil)
     }
 
-    @objc private func keyboardDidShow(_ notification: Notification)
+    /// Refreshes the tracked keyboard frame from a keyboard notification.
+    /// Called directly by consumers right before they read the height, since
+    /// observer callback order for the same notification is not guaranteed.
+    func update(from notification: Notification)
     {
-        self.isKeyboardVisible = true
-        
-        guard measuredSize == CGRect.zero,
-              let info = notification.userInfo,
+        guard let info = notification.userInfo,
               let value = info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue
         else { return }
         
-        measuredSize = value.cgRectValue
+        applyFrame(value.cgRectValue)
+    }
+
+    @objc private func keyboardFrameWillChange(_ notification: Notification)
+    {
+        update(from: notification)
+    }
+
+    /// The keyboard's frame is tracked on every change, not measured once:
+    /// its height is not constant while visible (emoji pickers, input mode
+    /// switches, hardware / floating keyboards). The frame of a hide
+    /// transition keeps the keyboard's height (only its origin moves
+    /// offscreen), so the measured height stays valid for consumers that
+    /// need it while the keyboard is down (sticker panel).
+    private func applyFrame(_ frame: CGRect)
+    {
+        measuredSize = frame
+        isKeyboardVisible = frame.minY < UIScreen.main.bounds.maxY
     }
 
     override init()
