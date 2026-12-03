@@ -310,9 +310,12 @@ extension ChatsViewController: UISearchResultsUpdating {
             {
                 let searchResultData = await SearchServiceProvider.shared.performSearch(text)
 
-                let usersResults = searchResultData?.users.compactMap { users in
-                    return ResultsCellViewModel(memberUser: users)
-                }
+                let authUserID = AuthenticationManager.shared.authenticatedUser?.uid
+                let usersResults = searchResultData?.users
+                    .filter { $0.id != authUserID }
+                    .compactMap { users in
+                        return ResultsCellViewModel(memberUser: users)
+                    }
                 
                 let groupsResults = searchResultData?.groups.compactMap { groups in
                     return ResultsCellViewModel(chat: groups)

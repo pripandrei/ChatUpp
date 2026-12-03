@@ -159,7 +159,7 @@ extension ResultsTableController
         searchBar?.resignFirstResponder()
         
         Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { _ in
-            let user = self.filteredResults[indexPath.item].participant
+            let result = self.filteredResults[indexPath.item]
             var conversationViewModel: ChatRoomViewModel!
         
             defer {
@@ -167,12 +167,25 @@ extension ResultsTableController
                 self.shouldHideTabBar = true
             }
 
-            if let existingChat = self.filteredResults[indexPath.item].chat {
+            if let existingChat = result.chat {
+                conversationViewModel = ChatRoomViewModel(conversation: existingChat)
+            } else if let user = result.participant,
+                      let existingChat = self.findExisting1on1Chat(with: user.id) {
                 conversationViewModel = ChatRoomViewModel(conversation: existingChat)
             } else {
-                conversationViewModel = ChatRoomViewModel(participant: user)
+                conversationViewModel = ChatRoomViewModel(participant: result.participant)
             }
         }
+    }
+    
+    private func findExisting1on1Chat(with userID: String) -> Chat?
+    {
+        guard let authUserID = AuthenticationManager.shared.authenticatedUser?.uid else { return nil }
+        
+        let filter = NSPredicate(format: "ANY participants.userID == %@", authUserID)
+        let chats = RealmDatabase.shared.retrieveObjects(ofType: Chat.self, filter: filter)?.toArray() ?? []
+        
+        return chats.first { !$0.isGroup && $0.participants.contains { $0.userID == userID } }
     }
 }
 
