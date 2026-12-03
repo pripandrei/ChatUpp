@@ -213,6 +213,7 @@
 		75E8AAC22D9213F9007479E4 /* ImageRepositoryRepresentable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75E8AAC12D9213EF007479E4 /* ImageRepositoryRepresentable.swift */; };
 		75E90BF72EE90D6400E2DC43 /* NavigationBarAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75E90BF62EE90D5400E2DC43 /* NavigationBarAppearance.swift */; };
 		75E90BF92EE90DCF00E2DC43 /* SkeletonAnimationAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75E90BF82EE90DC500E2DC43 /* SkeletonAnimationAppearance.swift */; };
+		75AA00022F5D0000000000B2 /* SkeletonPlaceholderCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75AA00012F5D0000000000A1 /* SkeletonPlaceholderCell.swift */; };
 		75EAD9982D45737F008BBD4B /* ObservableRealmObjectProcotol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75EAD9932D457376008BBD4B /* ObservableRealmObjectProcotol.swift */; };
 		75EE27612EFF1EC5008548AC /* main_icon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 75EE27602EFF1EC5008548AC /* main_icon.icon */; };
 		75EE38F12F09E224008548AC /* paperPlane_flight_1.mp4 in Resources */ = {isa = PBXBuildFile; fileRef = 75EE38F02F09E224008548AC /* paperPlane_flight_1.mp4 */; };
@@ -430,6 +431,7 @@
 		75E8AAC12D9213EF007479E4 /* ImageRepositoryRepresentable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageRepositoryRepresentable.swift; sourceTree = "<group>"; };
 		75E90BF62EE90D5400E2DC43 /* NavigationBarAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationBarAppearance.swift; sourceTree = "<group>"; };
 		75E90BF82EE90DC500E2DC43 /* SkeletonAnimationAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkeletonAnimationAppearance.swift; sourceTree = "<group>"; };
+		75AA00012F5D0000000000A1 /* SkeletonPlaceholderCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkeletonPlaceholderCell.swift; sourceTree = "<group>"; };
 		75EAD9932D457376008BBD4B /* ObservableRealmObjectProcotol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObservableRealmObjectProcotol.swift; sourceTree = "<group>"; };
 		75EE27602EFF1EC5008548AC /* main_icon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = main_icon.icon; sourceTree = "<group>"; };
 		75EE38F02F09E224008548AC /* paperPlane_flight_1.mp4 */ = {isa = PBXFileReference; lastKnownFileType = file; path = paperPlane_flight_1.mp4; sourceTree = "<group>"; };
@@ -1753,6 +1755,7 @@
 			children = (
 				75CB22952F28043C00AFF45A /* SearchBarAppearance.swift */,
 				75E90BF82EE90DC500E2DC43 /* SkeletonAnimationAppearance.swift */,
+				75AA00012F5D0000000000A1 /* SkeletonPlaceholderCell.swift */,
 				75E90BF62EE90D5400E2DC43 /* NavigationBarAppearance.swift */,
 			);
 			path = Appearance;
@@ -2178,6 +2181,7 @@
 				751100392CEEA10100DD659C /* UnseenMessagesBadge.swift in Sources */,
 				7587CE1E2C781425002D60CE /* RealmDatabase.swift in Sources */,
 				75E90BF92EE90DCF00E2DC43 /* SkeletonAnimationAppearance.swift in Sources */,
+				75AA00022F5D0000000000B2 /* SkeletonPlaceholderCell.swift in Sources */,
 				75E4807D2E49027600E8C005 /* MessageLabel.swift in Sources */,
 				75911DC82EC6D22D00792D9D /* TimeInterval+Extensions.swift in Sources */,
 				7577587A2F4383D000996165 /* MessageCluster.swift in Sources */,

@@ -275,7 +275,8 @@ extension FirebaseChatService
         /// update group recent message id
         ///
         let recentMessageIDData: [String: Any] = [
-            Chat.CodingKeys.recentMessageID.rawValue : leavingMessage.id
+            Chat.CodingKeys.recentMessageID.rawValue : leavingMessage.id,
+            Chat.CodingKeys.recentMessageDate.rawValue : Timestamp(date: leavingMessage.timestamp)
         ]
         batch.updateData(recentMessageIDData, forDocument: chatRef)
         
@@ -414,9 +415,10 @@ extension FirebaseChatService
         try await getMessageDocument(messagePath: messageID, fromChatDocumentPath: chatID).updateData(data)
     }
     
-    func updateChatRecentMessage(recentMessageID: String ,chatID: String) async throws {
+    func updateChatRecentMessage(recentMessageID: String, chatID: String, timestamp: Date = Date()) async throws {
         let data: [String: Any] = [
-            Chat.CodingKeys.recentMessageID.rawValue : recentMessageID
+            Chat.CodingKeys.recentMessageID.rawValue : recentMessageID,
+            Chat.CodingKeys.recentMessageDate.rawValue : Timestamp(date: timestamp)
         ]
         try await chatDocument(documentPath: chatID).updateData(data)
     }
@@ -425,7 +427,8 @@ extension FirebaseChatService
     {
         let data: [String: Any] =
         [
-            Chat.CodingKeys.recentMessageID.rawValue: FieldValue.delete()
+            Chat.CodingKeys.recentMessageID.rawValue: FieldValue.delete(),
+            Chat.CodingKeys.recentMessageDate.rawValue: FieldValue.delete()
         ]
         try await chatDocument(documentPath: chatID).updateData(data)
     }
@@ -1174,7 +1177,36 @@ extension FirebaseChatService
         }
     }
     
-    func migrateParticipantsField() 
+    /// One-off migration: populates `recent_message_date` on existing chat
+    /// documents from their latest message, so the chat list can be sorted
+    /// by recent message date. Chats without messages are skipped.
+    func backfillRecentMessageDates() async throws
+    {
+        let chatsSnapshot = try await chatsCollection.getDocuments()
+        var updatedCount = 0
+
+        for chatDoc in chatsSnapshot.documents {
+            let latestMessage = try await chatDoc.reference
+                .collection(FirestoreCollection.messages.rawValue)
+                .order(by: Message.CodingKeys.timestamp.rawValue, descending: true)
+                .limit(to: 1)
+                .getDocuments()
+                .documents.first
+
+            guard let timestamp = latestMessage?.get(Message.CodingKeys.timestamp.rawValue) as? Timestamp else {
+                continue
+            }
+
+            try await chatDoc.reference.updateData([
+                Chat.CodingKeys.recentMessageDate.rawValue: timestamp
+            ])
+            updatedCount += 1
+        }
+
+        print("Backfilled recent_message_date on \(updatedCount) chats")
+    }
+
+    func migrateParticipantsField()
     {
         chatsCollection.getDocuments { snapshot, error in
             if let error = error {

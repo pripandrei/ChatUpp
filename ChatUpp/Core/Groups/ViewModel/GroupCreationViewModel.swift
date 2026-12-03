@@ -190,6 +190,7 @@ extension GroupCreationViewModel
             RealmDatabase.shared.add(object: group)
             RealmDatabase.shared.update(object: group) { dbChat in
                 dbChat.recentMessageID = message.id
+                dbChat.recentMessageDate = message.timestamp
                 dbChat.conversationMessages.append(message)
             }
             

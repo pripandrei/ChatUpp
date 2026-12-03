@@ -65,11 +65,11 @@ final class ConversationFirestoreService
     }
     
     @MainActor
-    func updateRecentMessageFromFirestoreChat(messageID: String) async
+    func updateRecentMessageFromFirestoreChat(messageID: String, timestamp: Date) async
     {
         guard let chatID = conversation?.id else { print("chatID is nil") ; return}
         do {
-            try await FirebaseChatService.shared.updateChatRecentMessage(recentMessageID: messageID, chatID: chatID)
+            try await FirebaseChatService.shared.updateChatRecentMessage(recentMessageID: messageID, chatID: chatID, timestamp: timestamp)
         } catch {
             print("Error updating chat last message:", error.localizedDescription)
         }

@@ -6,7 +6,6 @@
 //
 
 import UIKit
-import SkeletonView
 
 enum SkeletonAnimationState {
     case initiated
@@ -30,8 +29,11 @@ final class ResultsTableController: UITableViewController {
     
     var filteredResults: [ResultsCellViewModel] = []
     var searchType: SearchType!
+    /// while true the table serves skeleton placeholder rows (see
+    /// SkeletonPlaceholderCell) instead of SkeletonView's table-level wrapper,
+    /// which re-renders skeleton rows on app lifecycle passes
+    private(set) var isShowingSkeletonPlaceholder = false
     private var noUserWasFoundLabel = UILabel()
-    private var didPrintSkeletonGeometry = false
     
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -45,17 +47,6 @@ final class ResultsTableController: UITableViewController {
         // Fixes cumulative upward content shift of the search results
         // after pushing/popping a view controller while search is active
         tableView.contentOffset.y = -tableView.adjustedContentInset.top
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        if tableView.sk.isSkeletonActive {
-            tableView.contentInset.top = view.safeAreaInsets.top
-            tableView.contentOffset.y = -tableView.adjustedContentInset.top
-            if !didPrintSkeletonGeometry {
-                didPrintSkeletonGeometry = true
-            }
-        }
     }
 
     private func configureTextLabel() {
@@ -75,15 +66,15 @@ final class ResultsTableController: UITableViewController {
     }
     
     func toggleSkeletonAnimation(_ value: SkeletonAnimationState) {
-        if value == .initiated {
-            SkeletonAnimationAppearance.initiateSkeletonAnimation(for: tableView)
+        switch value {
+        case .initiated:
+            isShowingSkeletonPlaceholder = true
             noUserWasFoundLabel.isHidden = true
-        } else {
-            SkeletonAnimationAppearance.terminateSkeletonAnimation(for: tableView)
-            // Restore the inset that was applied manually during the skeleton
-            tableView.contentInset.top = 0
+        case .terminated, .none:
+            isShowingSkeletonPlaceholder = false
             noUserWasFoundLabel.isHidden = false
         }
+        tableView.reloadData()
     }
 
     private func setupTableView() {
@@ -91,10 +82,10 @@ final class ResultsTableController: UITableViewController {
         tableView.delegate = self
         tableView.register(ResultsTableCell.self, forCellReuseIdentifier: ReuseIdentifire.SearchRusultsTableCell.searchResult.identifire)
         tableView.register(ResultsSectionHeaderView.self, forHeaderFooterViewReuseIdentifier: ResultsSectionHeaderView.reuseIdentifier)
+        SkeletonPlaceholderCell.register(in: tableView)
         tableView.sectionHeaderTopPadding = 0
         tableView.rowHeight = 55
         tableView.backgroundColor = ColorScheme.appBackgroundColor
-        tableView.isSkeletonable = true
 
         // Fixes the results list shifting further up after every
         // push/pop round-trip while the search controller is active
@@ -102,36 +93,35 @@ final class ResultsTableController: UITableViewController {
     }
 }
 
-//MARK: - SKELETON TABLE VIEW DATA SOURCE
-
-extension ResultsTableController: SkeletonTableViewDataSource {
-    func collectionSkeletonView(_ skeletonView: UITableView, cellIdentifierForRowAt indexPath: IndexPath) -> ReusableCellIdentifier {
-       return ReuseIdentifire.SearchRusultsTableCell.searchResult.identifire
-    }
-}
-
 //MARK: - TABLE VIEW DATASOURCE
 extension ResultsTableController {
 
     override func numberOfSections(in tableView: UITableView) -> Int {
-        if !filteredResults.isEmpty {
+        if isShowingSkeletonPlaceholder || !filteredResults.isEmpty {
             return 1
         }
         return 0
     }
-    
+
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        if isShowingSkeletonPlaceholder {
+            return SkeletonPlaceholderCell.rowCount(fillingHeightOf: tableView, rowHeight: tableView.rowHeight)
+        }
         return filteredResults.count
     }
-    
+
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if isShowingSkeletonPlaceholder {
+            return SkeletonPlaceholderCell.dequeue(from: tableView, for: indexPath, style: .compact)
+        }
+
         guard let cell = tableView.dequeueReusableCell(withIdentifier: ReuseIdentifire.SearchRusultsTableCell.searchResult.identifire,
                                                        for: indexPath) as? ResultsTableCell
         else {fatalError("Could not dequeue Results cell")}
-        
+
         cell.configure(viewModel: filteredResults[indexPath.item])
         noUserWasFoundLabel.isHidden = true
-        
+
         return cell
     }
 }
@@ -140,7 +130,7 @@ extension ResultsTableController {
 extension ResultsTableController
 {
     override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
-        guard !tableView.sk.isSkeletonActive else {return nil}
+        guard !isShowingSkeletonPlaceholder else {return nil}
         guard let headerView = tableView.dequeueReusableHeaderFooterView(withIdentifier: ResultsSectionHeaderView.reuseIdentifier) as? ResultsSectionHeaderView
         else { return nil }
         
@@ -150,7 +140,7 @@ extension ResultsTableController
     }
     
     override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        return 24
+        return isShowingSkeletonPlaceholder ? 0 : 24
     }
     
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {

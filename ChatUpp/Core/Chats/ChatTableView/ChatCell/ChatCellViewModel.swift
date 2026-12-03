@@ -328,6 +328,7 @@ extension ChatCellViewModel
         if let message = await fetchRecentMessage() {
             addMessageToRealm(message)
             self.recentMessage = message
+            backfillRecentMessageDate(for: message)
         }
         try Task.checkCancellation()
         
@@ -397,6 +398,28 @@ extension ChatCellViewModel
         } catch {
             print("Error while loading recent message for chat cell: ", error.localizedDescription)
             return nil
+        }
+    }
+
+    /// chats created before the `recent_message_date` field existed get it
+    /// stamped here once their recent message is loaded, so the chat list
+    /// can keep them sorted by recent message date
+    @MainActor
+    private func backfillRecentMessageDate(for message: Message)
+    {
+        guard !chat.isInvalidated, chat.recentMessageDate == nil else { return }
+
+        let chatID = chat.id
+        RealmDatabase.shared.update(object: chat) { realmChat in
+            realmChat.recentMessageDate = message.timestamp
+        }
+
+        Task {
+            try? await FirebaseChatService.shared.updateChatRecentMessage(
+                recentMessageID: message.id,
+                chatID: chatID,
+                timestamp: message.timestamp
+            )
         }
     }
     

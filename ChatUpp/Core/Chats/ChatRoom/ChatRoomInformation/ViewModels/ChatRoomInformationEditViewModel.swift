@@ -100,7 +100,8 @@ extension ChatRoomInformationEditViewModel
         try await updateUnseenMessageCounterRemote()
         try await FirebaseChatService.shared.updateChatRecentMessage(
             recentMessageID: message.id,
-            chatID: conversation.id
+            chatID: conversation.id,
+            timestamp: message.timestamp
         )
         ChatManager.shared.sendNewMessage(message)
     }

@@ -56,6 +56,7 @@ class Chat: Object, Codable
 {
     @Persisted(primaryKey: true) var id: String
     @Persisted var recentMessageID: String?
+    @Persisted var recentMessageDate: Date?
     @Persisted var messagesCount: Int?
     @Persisted var participants: List<ChatParticipant>
     @Persisted var dateCreated: Date?
@@ -72,6 +73,7 @@ class Chat: Object, Codable
         case id = "id"
         case participants = "participants"
         case recentMessageID = "recent_message"
+        case recentMessageDate = "recent_message_date"
         case messagesCount = "messages_count"
         case name = "name"
         case thumbnailURL = "thumbnail_url"
@@ -86,6 +88,7 @@ class Chat: Object, Codable
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decode(String.self, forKey: .id)
         self.recentMessageID = try container.decodeIfPresent(String.self, forKey: .recentMessageID)
+        self.recentMessageDate = try container.decodeIfPresent(Date.self, forKey: .recentMessageDate)
         self.messagesCount = try container.decodeIfPresent(Int.self, forKey: .messagesCount)
         self.name = try container.decodeIfPresent(String.self, forKey: .name)
         self.thumbnailURL = try container.decodeIfPresent(String.self, forKey: .thumbnailURL)
@@ -112,6 +115,7 @@ class Chat: Object, Codable
         try container.encode(self.id, forKey: .id)
         try container.encode(self.participants, forKey: .participants)
         try container.encodeIfPresent(self.recentMessageID, forKey: .recentMessageID)
+        try container.encodeIfPresent(self.recentMessageDate, forKey: .recentMessageDate)
         try container.encodeIfPresent(self.messagesCount, forKey: .messagesCount)
         try container.encodeIfPresent(self.name, forKey: .name)
         try container.encodeIfPresent(self.thumbnailURL, forKey: .thumbnailURL)
@@ -130,6 +134,7 @@ class Chat: Object, Codable
     convenience init(id: String,
                      participants: [ChatParticipant],
                      recentMessageID: String?,
+                     recentMessageDate: Date? = nil,
                      messagesCount: Int? = 0,
                      isFirstTimeOpened: Bool? = false,
                      dateCreated: Date? = nil,
@@ -142,6 +147,7 @@ class Chat: Object, Codable
         self.id = id
         self.participants.append(objectsIn: participants)
         self.recentMessageID = recentMessageID
+        self.recentMessageDate = recentMessageDate
         self.messagesCount = messagesCount
         self.isFirstTimeOpened = isFirstTimeOpened
         self.dateCreated = dateCreated

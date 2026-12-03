@@ -293,7 +293,7 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
          
         try await FirebaseChatService.shared.createMessage(message: newMessage,
                                                            atChatPath: conversation.id)
-        await firestoreService?.updateRecentMessageFromFirestoreChat(messageID: newMessage.id)
+        await firestoreService?.updateRecentMessageFromFirestoreChat(messageID: newMessage.id, timestamp: newMessage.timestamp)
         
         let threadSafeChat = RealmDatabase.shared.makeThreadSafeObject(object: conversation)
         await self.unseenMessageCounterUpdater.updateParticipantsUnseenCounterRemote(chat: threadSafeChat)
@@ -476,7 +476,7 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
             }
             
             await self.firestoreService?.addMessageToFirestoreDataBase(message)
-            await self.firestoreService?.updateRecentMessageFromFirestoreChat(messageID: message.id)
+            await self.firestoreService?.updateRecentMessageFromFirestoreChat(messageID: message.id, timestamp: message.timestamp)
             await self.unseenMessageCounterUpdater.updateParticipantsUnseenCounterRemote(chat: threadSafeChat)
         }
     }
@@ -1235,10 +1235,10 @@ extension ChatRoomViewModel
             }
             
             if wasMostRecentMessage,
-               let recentMessageID = recentMessageItem?.message?.id
+               let recentMessage = recentMessageItem?.message
             {
                 Task {
-                    await firestoreService?.updateRecentMessageFromFirestoreChat(messageID: recentMessageID)
+                    await firestoreService?.updateRecentMessageFromFirestoreChat(messageID: recentMessage.id, timestamp: recentMessage.timestamp)
                 }
                 
                 /// Sender avatars are rendered only in group chats (see

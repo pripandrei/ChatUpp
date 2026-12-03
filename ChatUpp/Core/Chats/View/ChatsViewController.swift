@@ -74,11 +74,11 @@ class ChatsViewController: UIViewController {
     {
         tableView = UITableView()
         tableView.register(ChatCell.self, forCellReuseIdentifier: ReuseIdentifire.ChatTableCell.chat.identifire)
+        SkeletonPlaceholderCell.register(in: tableView)
         view.addSubview(tableView)
         tableView.delegate = self
         tableViewDataSource = ChatsTableViewDataSource(viewModel: chatsViewModel)
         tableView.dataSource = tableViewDataSource
-        tableView.isSkeletonable = true
         tableView.pin(to: view)
         tableView.rowHeight = 80
         tableView.backgroundColor = ColorScheme.appBackgroundColor
@@ -97,10 +97,10 @@ class ChatsViewController: UIViewController {
                 
                 switch modificationType 
                 {
-                case .added:
-                    addNewRow()
-                case .updated(let rowPosition):
-                    moveRow(at: rowPosition)
+                case .added(let position):
+                    addNewRow(at: position)
+                case .updated(let from, let to):
+                    moveRow(from: from, to: to)
                 case .removed(let rowPosition):
                    removeRow(from: rowPosition)
                 default: break
@@ -113,7 +113,7 @@ class ChatsViewController: UIViewController {
             .sink { [weak self] _ in
                 self?.tableView.reloadData()
             }.store(in: &subscriptions)
-        
+
         ChatManager.shared.$totalUnseenMessageCount
 //            .debounce(for: 0.3, scheduler: DispatchQueue.main)
             .receive(on: DispatchQueue.main)
@@ -128,29 +128,6 @@ class ChatsViewController: UIViewController {
                 let chatVM = ChatRoomViewModel(conversation: chat)
                 self?.coordinatorDelegate?.openConversationVC(conversationViewModel: chatVM)
             }.store(in: &subscriptions)
-    }
-    
-    // MARK: - SkeletonView
-    
-    func toggleSkeletonAnimation(_ value: SkeletonAnimationState) {
-        if value == .initiated {
-            initiateSkeletonAnimation()
-        } else {
-            terminateSkeletonAnimation()
-        }
-    }
-    
-    private func initiateSkeletonAnimation() {
-        let skeletonAnimationColor = #colorLiteral(red: 0.1411764771, green: 0.3960784376, blue: 0.5647059083, alpha: 1)
-        let skeletonItemColor = #colorLiteral(red: 0.4780891538, green: 0.7549679875, blue: 0.8415568471, alpha: 1)
-        tableView.showGradientSkeleton(usingGradient: .init(baseColor: skeletonItemColor, secondaryColor: skeletonAnimationColor), delay: TimeInterval(0), transition: SkeletonTransitionStyle.crossDissolve(0.7))
-        
-//        tableView.showAnimatedGradientSkeleton(usingGradient: .init(baseColor: skeletonItemColor, secondaryColor: skeletonAnimationColor), transition: .crossDissolve(.signalingNaN))
-    }
-    
-    private func terminateSkeletonAnimation() {
-        tableView.stopSkeletonAnimation()
-        tableView.hideSkeleton(transition: SkeletonTransitionStyle.none)
     }
     
     func setupSearchController()
@@ -236,14 +213,14 @@ class ChatsViewController: UIViewController {
 // MARK: - chats row update
 extension ChatsViewController
 {
-    private func addNewRow() {
-        let indexPath = IndexPath(row: 0, section: 0)
+    private func addNewRow(at position: Int) {
+        let indexPath = IndexPath(row: position, section: 0)
         self.tableView.insertRows(at: [indexPath], with: .automatic)
     }
     
-    private func moveRow(at position: Int) {
-        let destinationIndexPath = IndexPath(row: 0, section: 0)
-        self.tableView.moveRow(at: IndexPath(row: position, section: 0), to: destinationIndexPath)
+    private func moveRow(from position: Int, to destination: Int) {
+        self.tableView.moveRow(at: IndexPath(row: position, section: 0),
+                               to: IndexPath(row: destination, section: 0))
     }
     
     private func removeRow(from position: Int)
@@ -494,6 +471,13 @@ extension ChatsViewController
                 try await FirebaseChatService.shared.addEmptyReactionsToAllMessagesBatched()
             } catch {
                 print("could not add reactions empty field to messages: ", error)
+            }
+
+            // - backfill recent_message_date for existing chats (run once)
+            do {
+                try await FirebaseChatService.shared.backfillRecentMessageDates()
+            } catch {
+                print("recent_message_date backfill failed: ", error)
             }
     
             await FirebaseChatService.shared.observeUserChats(userId: "DESg2qjjJPP20KQDWfKpJJnozv53")
