@@ -83,6 +83,21 @@ final class ChatRoomViewController: UIViewController
     /// on chat room open" bug).
     private var didFinalizeConversationSetup: Bool = false
     
+    /// Active for a short window after the initial landing: on a freshly
+    /// fetched chat the landing targets a content size built on ESTIMATED row
+    /// heights, and over the next frames the real self-sized heights cascade
+    /// in (contentSize shrinks/grows by hundreds of points). UIKit's own
+    /// offset compensation during that cascade strands the viewport away from
+    /// the landing anchor (the "room opens a bit offset" bug - the newest
+    /// messages end up cut below the fold). While the window is active, every
+    /// offset change re-lands the view on its anchor until the position is
+    /// stable; the cascade completes well inside the window.
+    private var isInitialHeightCascadeWindowActive: Bool = false
+    /// The row the initial landing pinned to the viewport top edge (the
+    /// "Unread Messages" divider) - nil when the room landed on the newest
+    /// message. The cascade re-land uses it as its anchor.
+    private var initialLandingIndexPath: IndexPath?
+    
     /// Index path of the newest message (last section, last row) in the current table.
     private var newestIndexPath: IndexPath? {
         let lastSection = rootView.tableView.numberOfSections - 1
@@ -180,11 +195,49 @@ final class ChatRoomViewController: UIViewController
         else { return }
         
         self.rootView.tableView.scrollToRow(at: indexPath, at: .top, animated: false)
+        self.settleScroll(at: indexPath)
+        self.initialLandingIndexPath = indexPath
         
         /// the badge must stay hidden until the user scrolls: this initial
         /// landing is a programmatic scroll (see `scrollViewDidScroll`), so
         /// revealing the badge here would show it on open / on data arrival
         /// even though the user never scrolled - only user scrolling reveals it
+    }
+    
+    /// lands precisely with the given row pinned to the top edge after a
+    /// direct (non animated) scroll: `scrollToRow` targets a content size
+    /// built on ESTIMATED heights for the never-displayed rows between the
+    /// table's top and the landing position. Once the following layout pass
+    /// resolves those rows to their real self-sized heights, everything
+    /// above the viewport grows / shrinks and the whole visible block shifts
+    /// by that delta (the chat room opens "a bit offset"). Land, lay out and
+    /// re-pin the row until the position is stable (bounded, mirroring
+    /// `settleScrollAtNewestMessage`).
+    private func settleScroll(at indexPath: IndexPath)
+    {
+        let tableView = rootView.tableView
+        
+        var passes = 0
+        while passes < 5
+        {
+            tableView.layoutIfNeeded()
+            self.updateTopContentInsetToAnchorContentAtBottom()
+            
+            let minOffsetY = -tableView.adjustedContentInset.top
+            let rowTopOffsetY = tableView.rectForRow(at: indexPath).minY - tableView.adjustedContentInset.top
+            /// never reach above the top edge or past the bottom-anchored
+            /// position (a divider near the end of a short conversation
+            /// cannot be pinned to the top edge)
+            let targetOffsetY = max(minOffsetY, min(rowTopOffsetY, bottomOffsetY(for: tableView)))
+            if abs(targetOffsetY - tableView.contentOffset.y) <= 0.5 { break }
+            
+            tableView.setContentOffset(CGPoint(x: tableView.contentOffset.x,
+                                               y: targetOffsetY),
+                                       animated: false)
+            passes += 1
+        }
+        
+        tableView.layoutIfNeeded()
     }
 
     private func setupController()
@@ -274,6 +327,14 @@ final class ChatRoomViewController: UIViewController
         } else {
             /// no unseen messages: land on the newest message
             self.scrollToBottom(animated: false, delayed: false)
+        }
+        
+        /// the estimate -> real height cascade resolves over the next frames
+        /// and strands the viewport off its anchor - re-land on every offset
+        /// change until it converges (see `isInitialHeightCascadeWindowActive`)
+        isInitialHeightCascadeWindowActive = true
+        executeAfter(seconds: 1.5) {
+            self.isInitialHeightCascadeWindowActive = false
         }
         
         executeAfter(seconds: 1.0) {
@@ -867,7 +928,6 @@ extension ChatRoomViewController
             /// the row materialized well below the viewport (an inset collapse
             /// or offset compensation is mid-flight) - no reveal to perform,
             /// the animated scroll to it is the whole entrance
-            print("CRBUG insert: FLIGHT branch cellMinY=\(cell.frame.minY) visibleBottomY=\(visibleBottomY) offset=\(tableView.contentOffset.y) content=\(tableView.contentSize.height) adjBottom=\(tableView.adjustedContentInset.bottom)")
             scheduleScrollToNewestFlight()
             return true
         }
@@ -883,7 +943,6 @@ extension ChatRoomViewController
         
         let cellTopInView = tableView.convert(cell.frame, to: rootView).minY
         let slideDistance = max(60, rootView.inputBarContainer.frame.minY - cellTopInView)
-        print("CRBUG insert: SLIDE branch cellMinY=\(cell.frame.minY) visibleBottomY=\(visibleBottomY) slideDistance=\(slideDistance)")
         
         cell.transform = CGAffineTransform(translationX: 0, y: slideDistance)
 
@@ -937,7 +996,6 @@ extension ChatRoomViewController
     private func scheduleScrollToNewestFlight()
     {
         let flightDelay = rootView.inputBarHeader != nil ? 0.35 : 0.1
-        print("CRBUG flight: scheduled delay=\(flightDelay) headerOpen=\(rootView.inputBarHeader != nil)")
         executeAfter(seconds: flightDelay) {
             self.scrollToNewestMessage(animated: true)
         }
@@ -1076,7 +1134,6 @@ extension ChatRoomViewController
             /// (`scrollViewDidEndScrollingAnimation`) the view is re-landed
             /// on the real bottom via `settleScrollAtNewestMessage`.
             isScrollingToNewestMessage = true
-            print("CRBUG flight: start offset=\(tableView.contentOffset.y) target=\(bottomOffsetY(for: tableView))")
             tableView.setContentOffset(CGPoint(x: tableView.contentOffset.x,
                                                y: bottomOffsetY(for: tableView)),
                                        animated: true)
@@ -1114,7 +1171,6 @@ extension ChatRoomViewController
         }
         
         tableView.layoutIfNeeded()
-        print("CRBUG settle: passes=\(passes) finalOffset=\(tableView.contentOffset.y) finalTarget=\(bottomOffsetY(for: tableView))")
     }
     
     private func bottomOffsetY(for tableView: UITableView) -> CGFloat
@@ -2412,6 +2468,38 @@ extension ChatRoomViewController: UIScrollViewDelegate
         {
             self.pendingIndexPathForSeenStatusCheck = nil
             return
+        }
+        
+        /// the estimate -> real height cascade moved the viewport off its
+        /// initial landing anchor - re-land until the position is stable
+        /// (see `isInitialHeightCascadeWindowActive`). User-driven scrolling
+        /// and the animated flight own the offset instead.
+        if isInitialHeightCascadeWindowActive,
+           didFinishInitialScrollToUnseenIndexPathIfAny == false,
+           !scrollView.isTracking,
+           !scrollView.isDragging,
+           !scrollView.isDecelerating,
+           !isScrollingToNewestMessage
+        {
+            /// async hop: `scrollViewDidScroll` can fire from inside UIKit's
+            /// own layout / offset-compensation pass - forcing a layout there
+            /// would re-enter it mid-flight
+            DispatchQueue.main.async {
+                /// the window may have closed (or the user taken over) by the
+                /// time this runs
+                guard self.isInitialHeightCascadeWindowActive,
+                      !self.rootView.tableView.isTracking,
+                      !self.rootView.tableView.isDragging,
+                      !self.rootView.tableView.isDecelerating,
+                      !self.isScrollingToNewestMessage
+                else { return }
+                
+                if let initialLandingIndexPath = self.initialLandingIndexPath {
+                    self.settleScroll(at: initialLandingIndexPath)
+                } else {
+                    self.settleScrollAtNewestMessage()
+                }
+            }
         }
 
         /// the check itself is throttled inside the trigger subject's
