@@ -10,8 +10,22 @@ import UIKit
 
 enum CredentialsError: Error {
     case emptyMail
+    case invalidMail
     case empyPassword
     case shortPassword
+
+    var errorMessage: String {
+        switch self {
+        case .emptyMail:
+            return "Mail is empty"
+        case .invalidMail:
+            return "The email address is badly formatted"
+        case .empyPassword:
+            return "Password is empty"
+        case .shortPassword:
+            return "Password must not be shorter than 6 characters"
+        }
+    }
 }
 
 protocol EmailValidator
@@ -27,12 +41,20 @@ extension EmailValidator
         guard !email.isEmpty else {
             throw CredentialsError.emptyMail
         }
+        guard isValidEmailFormat(email) else {
+            throw CredentialsError.invalidMail
+        }
         guard !password.isEmpty else {
             throw CredentialsError.empyPassword
         }
         guard password.count > 6 else {
             throw CredentialsError.shortPassword
         }
+    }
+
+    private func isValidEmailFormat(_ email: String) -> Bool {
+        let emailPredicate = NSPredicate(format: "SELF MATCHES %@", "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,64}")
+        return emailPredicate.evaluate(with: email)
     }
 }
 
@@ -86,24 +108,22 @@ extension CredentialsValidator: UITextFieldDelegate {
 
 extension CredentialsValidator
 {
-    func validate() -> Bool {
+    func validate() -> CredentialsError? {
         do {
             try validator.validateEmailCredentials()
-            return true
-        } catch CredentialsError.emptyMail {
-            mail.becomeFirstResponder()
-            print("Mail is empty")
-            return false
-        } catch CredentialsError.empyPassword {
-            pass.becomeFirstResponder()
-            print("Password is empty")
-            return false
-        } catch CredentialsError.shortPassword  {
-            print("Password must not be shorter than 6 character")
-            return false
+            return nil
+        } catch let error as CredentialsError {
+            switch error {
+            case .emptyMail, .invalidMail:
+                mail.becomeFirstResponder()
+            case .empyPassword:
+                pass.becomeFirstResponder()
+            case .shortPassword:
+                break
+            }
+            return error
         } catch {
-            print("Something went wrong validating credentials")
-            return false
+            return nil
         }
     }
 }

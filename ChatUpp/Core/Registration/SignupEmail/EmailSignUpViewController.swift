@@ -160,19 +160,29 @@ class EmailSignUpViewController: UIViewController {
     
     @objc private func finishRegistration()
     {
-        let isValid = textFieldValidator.validate()
-        
-        if isValid
+        if let error = textFieldValidator.validate()
         {
-            activityIndicator.startAnimating()
-            resignCurrentFirstResponder()
-            signUpViewModel.signUp() { [weak self] registrationStatus in
-                if registrationStatus == .success {
-                    self?.activityIndicator.stopAnimating()
-                    self?.coordinator?.pushUsernameRegistration()
-                }
+            presentErrorAlert(message: error.errorMessage)
+            return
+        }
+
+        activityIndicator.startAnimating()
+        resignCurrentFirstResponder()
+        signUpViewModel.signUp() { [weak self] registrationStatus in
+            if registrationStatus == .success {
+                self?.activityIndicator.stopAnimating()
+                self?.coordinator?.pushUsernameRegistration()
+            } else {
+                self?.activityIndicator.stopAnimating()
             }
         }
+    }
+
+    private func presentErrorAlert(message: String)
+    {
+        let alert = UIAlertController(title: "Error", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        present(alert, animated: true)
     }
     
     private func resignCurrentFirstResponder()

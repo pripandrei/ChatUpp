@@ -164,14 +164,27 @@ final class MailSignInViewController: UIViewController {
     
     @objc func logInButtonTap()
     {
-        let isValide = textFieldValidator.validate()
-
-        if isValide
+        if let error = textFieldValidator.validate()
         {
-            resignCurrentFirstResponder()
-            activityIndicator.startAnimating()
-            loginViewModel.signInWithEmail()
+            activityIndicator.stopAnimating()
+            presentErrorAlert(message: error.errorMessage)
+            return
         }
+
+        resignCurrentFirstResponder()
+        activityIndicator.startAnimating()
+        loginViewModel.signInWithEmail() { [weak self] error in
+            guard let error else { return }
+            self?.activityIndicator.stopAnimating()
+            self?.presentErrorAlert(message: error.localizedDescription)
+        }
+    }
+
+    private func presentErrorAlert(message: String)
+    {
+        let alert = UIAlertController(title: "Error", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        present(alert, animated: true)
     }
     
     private func setupActivityIndicatorConstraint()

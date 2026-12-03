@@ -19,10 +19,15 @@ final class LoginViewModel {
 
 extension LoginViewModel: EmailValidator
 {
-    func signInWithEmail()
+    func signInWithEmail(completion: @escaping (Error?) -> Void)
     {
-        AuthenticationManager.shared.signIn(email: email, password: password) { [weak self] authRestult in
-            guard let _ = authRestult else {
+        AuthenticationManager.shared.signIn(email: email, password: password) { [weak self] authRestult, error in
+            if let error {
+                completion(error)
+                return
+            }
+            guard authRestult != nil else {
+                completion(nil)
                 return
             }
             self?.loginStatus.value = .userIsAuthenticated
