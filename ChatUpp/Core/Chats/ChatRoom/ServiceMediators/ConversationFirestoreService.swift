@@ -54,14 +54,10 @@ final class ConversationFirestoreService
     }
     
     @MainActor
-    func addMessageToFirestoreDataBase(_ message: Message) async
+    func addMessageToFirestoreDataBase(_ message: Message) async throws
     {
         guard let conversation = conversation else {return}
-        do {
-            try await FirebaseChatService.shared.createMessage(message: message, atChatPath: conversation.id)
-        } catch {
-            print("error occur while trying to create message in DB: ", error.localizedDescription)
-        }
+        try await FirebaseChatService.shared.createMessage(message: message, atChatPath: conversation.id)
     }
     
     @MainActor

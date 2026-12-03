@@ -176,3 +176,20 @@
 //MARK: - [26]
 /// if last seen is fetched from Realtime database, it will be of type double
 /// if from Firestore it will be of type Date
+
+//MARK: - [27]
+//
+/// PendingMessageSyncService retry pipeline starts with a server-existence check
+/// (getDocument(source: .server)). Firestore persists writes offline by default and
+/// replays them itself, so a message can already be delivered when our retry runs
+/// (e.g. NWPathMonitor reported "satisfied" while the server was unreachable).
+/// Message doc and recent-message update are idempotent (same doc id / same values),
+/// but the unseen counter uses FieldValue.increment, which would double-count if
+/// re-applied — hence counters are only updated when the message was not yet on the server.
+
+//MARK: - [28]
+//
+/// Pending message media retry: ImageSampleRepository derives the small/medium
+/// cache/upload paths by inserting "_small"/"_medium" before the extension of the
+/// original path stored on Message.imagePath. Re-deriving them lets retries re-upload
+/// all cached variants after app restart without keeping the in-memory sample repository.

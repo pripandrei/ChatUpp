@@ -16,7 +16,7 @@ final class RealmDatabase
 {
     static var shared = RealmDatabase()
     
-    static private let schemaVersion: UInt64 = 26
+    static private let schemaVersion: UInt64 = 27
     
     private var notificationTokens: [NotificationToken]?
     private var realm: Realm?
@@ -102,6 +102,37 @@ final class RealmDatabase
     
     func refresh() {
         realm?.refresh()
+    }
+    
+    //MARK: - pending messages
+    
+    /// Realm instances are thread-confined, and these can be called
+    /// from background tasks whose continuations hop threads,
+    /// so each access opens a fresh instance and resolves value
+    /// copies or frozen objects before crossing an await
+    func addPendingMessage(messageID: String, chatID: String)
+    {
+        let pendingMessage = PendingMessage(messageID: messageID,
+                                            chatID: chatID,
+                                            queuedAt: Date())
+        let realm = try! Realm()
+        try? realm.write { realm.add(pendingMessage, update: .modified) }
+    }
+    
+    func retrievePendingMessageIdentifiers() -> [(messageID: String, chatID: String)]
+    {
+        let realm = try! Realm()
+        return realm.objects(PendingMessage.self)
+            .sorted(byKeyPath: "queuedAt", ascending: true)
+            .toArray()
+            .map { (messageID: $0.messageID, chatID: $0.chatID) }
+    }
+    
+    func deletePendingMessage(withID messageID: String)
+    {
+        let realm = try! Realm()
+        guard let record = realm.object(ofType: PendingMessage.self, forPrimaryKey: messageID) else { return }
+        try? realm.write { realm.delete(record) }
     }
     
     func makeThreadSafeObject<T: Object>(object: T) -> ThreadSafeReference<T> {
@@ -202,7 +233,7 @@ extension RealmDatabase
                 if oldSchemaVersion < 18 { self?.migrateToVersion18(migration: migration) }
                 if oldSchemaVersion < 19 { self?.migrateToVersion19(migration: migration) }
             },
-            objectTypes: [Chat.self, User.self, Message.self, MessageImageSize.self, ChatParticipant.self, Reaction.self]
+            objectTypes: [Chat.self, User.self, Message.self, MessageImageSize.self, ChatParticipant.self, Reaction.self, PendingMessage.self]
         )
 
         /// each Firebase project (dev / prod) gets its own realm file: data

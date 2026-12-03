@@ -159,6 +159,13 @@ extension FirebaseChatService
         return chatDocument(documentPath: documentPath).collection(FirestoreCollection.messages.rawValue).document(messagePath)
     }
     
+    func messageExistsOnServer(messageID: String, chatID: String) async throws -> Bool
+    {
+        let snapshot = try await getMessageDocument(messagePath: messageID, fromChatDocumentPath: chatID)
+            .getDocument(source: .server)
+        return snapshot.exists
+    }
+    
     func getAllMessages(fromChatDocumentPath documentID: String) async throws -> [Message] {
         let messagesReference = chatDocument(documentPath: documentID).collection(FirestoreCollection.messages.rawValue)
         return try await messagesReference.order(by: Message.CodingKeys.timestamp.rawValue, descending: false).getDocuments(as: Message.self)

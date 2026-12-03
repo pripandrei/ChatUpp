@@ -15,6 +15,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate
     {
         _ = NetworkMonitor.shared
         FirebaseApp.configure()
+        _ = PendingMessageSyncService.shared
         verifyBundledResourcesOnLaunch()
         // Keyboard frame tracking must start before any keyboard activity,
         // otherwise the message menu presenter cannot tell whether the

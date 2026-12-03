@@ -456,6 +456,12 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
                                   imageRepository: ImageSampleRepository?)
     {
         guard let chat = self.conversation else {return}
+        
+        guard NetworkMonitor.shared.isReachable else {
+            PendingMessageSyncService.shared.enqueue(messageID: message.id, chatID: chat.id)
+            return
+        }
+        
         let threadSafeChat = RealmDatabase.shared.makeThreadSafeObject(object: chat)
         
         Task.detached { [weak self] in
@@ -475,7 +481,13 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
                 await SupabaseStorageManager.shared.saveVoice(fromURL: voiceMessageURL, to: .message(.audio(message.id)))
             }
             
-            await self.firestoreService?.addMessageToFirestoreDataBase(message)
+            do {
+                try await self.firestoreService?.addMessageToFirestoreDataBase(message)
+            } catch {
+                PendingMessageSyncService.shared.enqueue(messageID: message.id, chatID: chat.id)
+                return
+            }
+            
             await self.firestoreService?.updateRecentMessageFromFirestoreChat(messageID: message.id, timestamp: message.timestamp)
             await self.unseenMessageCounterUpdater.updateParticipantsUnseenCounterRemote(chat: threadSafeChat)
         }
