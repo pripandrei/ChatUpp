@@ -79,6 +79,20 @@ final class MessageMenuPresenter: NSObject
     /// (backdrop tap, row tap, reaction selection) firing close together.
     private var isDismissalRunning = false
 
+    /// Dismissal flight tracking. Selecting Reply/Edit raises the input-bar
+    /// header, the keyboard and (for long edit texts) the text view itself
+    /// while the copy is still flying home - and each of those animates the
+    /// table's content offset, so the slot the copy must land on is moving
+    /// under it. A display link keeps sampling the source bubble's live
+    /// position (off its presentation layer, i.e. the animated mid-flight
+    /// values) and blends the shift it has undergone into the fly-back, so
+    /// the copy rides the same motion as the table instead of landing on
+    /// the stale frame captured at presentation time.
+    private var flightTrackingLink: CADisplayLink?
+    private var flightStartCenter: CGPoint = .zero
+    private var flightBaselineSourceCenter: CGPoint = .zero
+    private var flightStartTime: CFTimeInterval = 0
+
     /// Keyboard choreography state: a one-shot `keyboardWillHide` observer
     /// that captures the system's exact dismiss duration/curve for the blur
     /// entrance, a latch so both the notification path and the fallback
@@ -99,6 +113,7 @@ final class MessageMenuPresenter: NSObject
 
     deinit
     {
+        flightTrackingLink?.invalidate()
         if let observer = keyboardHideObserver
         {
             NotificationCenter.default.removeObserver(observer)
@@ -257,13 +272,25 @@ final class MessageMenuPresenter: NSObject
         /// flight: mutating `frame` while any transform is active rewrites
         /// the copy's bounds, reintroducing the size change this dismissal
         /// must never have.
-        UIView.animate(withDuration: Metrics.flightDuration,
-                       delay: 0,
-                       options: [.curveEaseInOut, .beginFromCurrentState],
-                       animations: {
-            self.bubblePreviewView?.center = CGPoint(x: self.bubbleOriginFrame.midX,
-                                                     y: self.bubbleOriginFrame.midY)
-        }, completion: nil)
+        ///
+        /// The landing slot is not frozen during the exit: the Reply/Edit
+        /// rows raise the input-bar header, the keyboard and (for long edit
+        /// texts) the text view itself, and each of those animates the
+        /// table's content offset - the original bubble rides that shift
+        /// while the copy is still in the air. The flight is therefore
+        /// driven per frame (see `trackBubbleFlight`) toward the origin
+        /// frame plus whatever shift the source undergoes from this moment
+        /// on, so the copy lands exactly on the slot the real bubble
+        /// currently occupies - and after the flight duration it stays
+        /// pinned to it, following any late layout shift.
+        flightStartCenter = bubblePreviewView?.center ?? .zero
+        flightBaselineSourceCenter = liveSourceCenter()
+            ?? CGPoint(x: bubbleOriginFrame.midX, y: bubbleOriginFrame.midY)
+        flightStartTime = CACurrentMediaTime()
+        let trackingLink = CADisplayLink(target: self,
+                                         selector: #selector(trackBubbleFlight))
+        trackingLink.add(to: .main, forMode: .common)
+        flightTrackingLink = trackingLink
         /// the blur outlasts the flight by a beat so the bubble is never
         /// left without a backdrop mid-exit (0.3s vs the 0.2s flight)
         UIView.animate(withDuration: 0.3,
@@ -273,6 +300,8 @@ final class MessageMenuPresenter: NSObject
             self.blurView?.effect = nil
             self.dimmingView?.alpha = 0
         }, completion: { _ in
+            self.flightTrackingLink?.invalidate()
+            self.flightTrackingLink = nil
             guard let overlay = self.overlayView else { return }
             /// The original must reappear at its settled original size with
             /// no size animation at all: its transform was already restored
@@ -286,6 +315,69 @@ final class MessageMenuPresenter: NSObject
             self.onFinished()
             completion?()
         })
+    }
+
+    // MARK: - Flight tracking
+
+    /// Per-frame fly-back driver. Interpolates from the copy's position at
+    /// dismissal start toward the origin frame with an ease-in-out matching
+    /// the previous static `UIView.animate` curve, and on top of it applies
+    /// the position shift the source bubble has undergone since dismissal
+    /// started (read live off its presentation layer), scaled by the same
+    /// eased progress. Once the flight duration elapses the progress
+    /// saturates at 1, so the copy mirrors the source's every move until
+    /// the overlay is torn down - late layout shifts (keyboard rise, text
+    /// view growth) are followed exactly rather than landed on stale
+    /// geometry.
+    @objc private func trackBubbleFlight()
+    {
+        guard let preview = bubblePreviewView else
+        {
+            flightTrackingLink?.invalidate()
+            flightTrackingLink = nil
+            return
+        }
+        let progress = min(1, (CACurrentMediaTime() - flightStartTime) / Metrics.flightDuration)
+        let eased = flightEase(CGFloat(progress))
+        let originCenter = CGPoint(x: bubbleOriginFrame.midX, y: bubbleOriginFrame.midY)
+        var x = flightStartCenter.x + (originCenter.x - flightStartCenter.x) * eased
+        var y = flightStartCenter.y + (originCenter.y - flightStartCenter.y) * eased
+        if let liveCenter = liveSourceCenter()
+        {
+            x += (liveCenter.x - flightBaselineSourceCenter.x) * eased
+            y += (liveCenter.y - flightBaselineSourceCenter.y) * eased
+        }
+        preview.center = CGPoint(x: x, y: y)
+    }
+
+    /// The source bubble's current on-screen center, expressed in the flight
+    /// copy's coordinate space. Read through the presentation layers so an
+    /// in-flight table shift is reflected at its animated mid-flight value,
+    /// not the final model one; the conversion goes through window
+    /// coordinates because the overlay may live in a different window (the
+    /// keyboard's) than the table view. Returns nil when the source is no
+    /// longer on screen.
+    private func liveSourceCenter() -> CGPoint?
+    {
+        guard let preview = bubblePreviewView,
+              let container = preview.superview,
+              let sourceWindow = bubbleSourceView.window
+        else { return nil }
+
+        let sourceLayer = bubbleSourceView.layer.presentation() ?? bubbleSourceView.layer
+        let windowLayer = sourceWindow.layer.presentation() ?? sourceWindow.layer
+        let frameInWindow = sourceLayer.convert(sourceLayer.bounds, to: windowLayer)
+        let centerInWindow = CGPoint(x: frameInWindow.midX, y: frameInWindow.midY)
+        guard let containerWindow = container.window else { return nil }
+        let centerInContainerWindow = sourceWindow.convert(centerInWindow, to: containerWindow)
+        return container.convert(centerInContainerWindow, from: containerWindow)
+    }
+
+    /// Quadratic ease-in-out - the same shape as `UIView`'s
+    /// `.curveEaseInOut` that the static fly-back used before.
+    private func flightEase(_ t: CGFloat) -> CGFloat
+    {
+        t < 0.5 ? 2 * t * t : 1 - pow(-2 * t + 2, 2) / 2
     }
 
     // MARK: - Layout resolution
