@@ -193,3 +193,11 @@
 /// cache/upload paths by inserting "_small"/"_medium" before the extension of the
 /// original path stored on Message.imagePath. Re-deriving them lets retries re-upload
 /// all cached variants after app restart without keeping the in-memory sample repository.
+
+//MARK: - [29]
+//
+/// The removed-messages checker ([6]) compares local message ids with remote ones,
+/// but messages queued in PendingMessageSyncService are intentionally absent from
+/// remote until delivery, so they are excluded from the check — otherwise reopening
+/// the chat while offline deletes them from realm after the checker's debounce,
+/// and the pending queue then drops them as unrecoverable.

@@ -976,7 +976,12 @@ extension ChatRoomViewModel
     private func validateMessagesForDeletion(_ messages: [Message])
     {
         guard !isChatDeleted, let chatID = conversation?.id else {return}
-        let messageIDs = messages.map { $0.id }
+        
+        /// messages queued for delivery are intentionally missing from remote db,
+        /// so they must not be treated as remotely deleted. See FootNote.swift [29]
+        let pendingMessageIDs = RealmDatabase.shared.retrievePendingMessageIdentifiers().map(\.messageID)
+        let messageIDs = messages.map { $0.id }.filter { !pendingMessageIDs.contains($0) }
+        guard !messageIDs.isEmpty else {return}
         
         Task { @MainActor in
             do {

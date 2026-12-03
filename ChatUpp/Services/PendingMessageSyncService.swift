@@ -33,7 +33,7 @@ final class PendingMessageSyncService
         RealmDatabase.shared.addPendingMessage(messageID: messageID, chatID: chatID)
     }
     
-    func syncPendingMessages()
+    private func syncPendingMessages()
     {
         guard !isSyncing,
               AuthenticationManager.shared.authenticatedUser != nil
@@ -52,7 +52,7 @@ final class PendingMessageSyncService
 //MARK: - sync pipeline
 private extension PendingMessageSyncService
 {
-    func drainQueue() async
+    private func drainQueue() async
     {
         let queuedRecords = RealmDatabase.shared.retrievePendingMessageIdentifiers()
         
@@ -75,7 +75,7 @@ private extension PendingMessageSyncService
         }
     }
     
-    func send(_ message: Message, chatID: String) async throws
+    private func send(_ message: Message, chatID: String) async throws
     {
         let isDelivered = try await FirebaseChatService.shared.messageExistsOnServer(messageID: message.id,
                                                                                      chatID: chatID)
@@ -91,7 +91,7 @@ private extension PendingMessageSyncService
                                                                      timestamp: message.timestamp)
     }
     
-    func uploadMedia(for message: Message) async
+    private func uploadMedia(for message: Message) async
     {
         await withTaskGroup(of: Void.self) { group in
             if let imagePath = message.imagePath
@@ -101,9 +101,13 @@ private extension PendingMessageSyncService
                     guard let imageData = CacheManager.shared.retrieveData(from: path) else { continue }
                     
                     group.addTask {
-                        try? await SupabaseStorageManager.shared.saveImage(data: imageData,
-                                                                           to: .message(.image(message.id)),
-                                                                           imagePath: path)
+                        do {
+                            try await SupabaseStorageManager.shared.saveImage(data: imageData,
+                                                                              to: .message(.image(message.id)),
+                                                                              imagePath: path)
+                        } catch {
+                            print("Error uploading media image: \(error)")
+                        }
                     }
                 }
             }
@@ -120,7 +124,7 @@ private extension PendingMessageSyncService
     }
     
     /// See FootNote.swift [28]
-    static func imageVariants(of originalPath: String) -> [String]
+    private static func imageVariants(of originalPath: String) -> [String]
     {
         guard let dotIndex = originalPath.lastIndex(of: ".") else { return [originalPath] }
         
@@ -132,7 +136,7 @@ private extension PendingMessageSyncService
                 "\(baseName)_\(ImageSample.SizeKey.medium.rawValue).\(fileExtension)"]
     }
     
-    func updateUnseenCountersForChatParticipants(chatID: String) async
+    private func updateUnseenCountersForChatParticipants(chatID: String) async
     {
         guard let chat = RealmDatabase.shared.retrieveSingleObjectFromNewRalmInstance(ofType: Chat.self,
                                                                                       primaryKey: chatID)
