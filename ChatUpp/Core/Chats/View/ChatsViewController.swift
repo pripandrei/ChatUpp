@@ -315,7 +315,8 @@ extension ChatsViewController: UITableViewDelegate
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath)
     {
         tableView.deselectRow(at: indexPath, animated: false)
-        
+        MessageBannerPresenter.shared.dismissBanner()
+
         let cellVM = self.chatsViewModel.cellViewModels[indexPath.item]
         let chat = cellVM.chat
 

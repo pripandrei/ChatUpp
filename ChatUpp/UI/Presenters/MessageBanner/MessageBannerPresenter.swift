@@ -61,6 +61,12 @@ final class MessageBannerPresenter
         presentedBanner = bannerView
         animateBannerPresentation(bannerView)
     }
+    func dismissBanner()
+    {
+        guard let banner = presentedBanner else { return }
+        bannerDismissalTask?.cancel()
+        animateBannerDismissal(banner)
+    }
     private func animateBannerPresentation(_ banner: UIView)
     {
         UIView.animate(withDuration: 0.3, delay: 0, options: .curveEaseOut) {

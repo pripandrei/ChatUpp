@@ -145,7 +145,8 @@ extension ResultsTableController
     
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: false)
-        
+        MessageBannerPresenter.shared.dismissBanner()
+
         searchBar?.resignFirstResponder()
         
         Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { _ in
