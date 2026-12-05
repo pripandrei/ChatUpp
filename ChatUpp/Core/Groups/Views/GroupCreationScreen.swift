@@ -21,6 +21,7 @@ struct GroupCreationScreen: View
                 ForEach(NewChatOption.allCases) { item in
                     NewChatOptionHeaderView(item: item)
                         .onTapGesture {
+                            groupCreationViewModel.isPrivateGroup = (item == .newPrivateGroup)
                             groupCreationViewModel.navigationStack.append(.addGroupMembers)
                         }
                         .listRowBackground(Color(ColorScheme.listCellBackgroundColor))
@@ -146,9 +147,8 @@ extension GroupCreationScreen
 // MARK: Chat creation options
 enum NewChatOption: String, CaseIterable, Identifiable
 {
-    case newGroup = "New Group"
-    case newContact = "New Contact"
-    case newCommunity = "New Community"
+    case newPublicGroup = "New public group"
+    case newPrivateGroup = "New private group"
     
     var id: String {
         return rawValue
@@ -160,12 +160,10 @@ enum NewChatOption: String, CaseIterable, Identifiable
     
     var imageName: String {
         switch self {
-        case .newGroup:
+        case .newPublicGroup:
             return "person.2.fill"
-        case .newContact:
-            return "person.fill.badge.plus"
-        case .newCommunity:
-            return "person.3.fill"
+        case .newPrivateGroup:
+            return "lock.fill"
         }
     }
 }

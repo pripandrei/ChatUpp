@@ -27,6 +27,7 @@ final class GroupCreationViewModel: SwiftUI.ObservableObject
     @Published var selectedGroupMembers = [User]()
     @Published var groupName: String = ""
     @Published var searchText: String = ""
+    @Published var isPrivateGroup: Bool = false
     private var searchTask: Task<Void, Never>?
 
     init() {
@@ -170,7 +171,8 @@ extension GroupCreationViewModel
                          dateCreated: Date(),
                          name: self.groupName,
                          thumbnailURL: imageSampleRepository?.imagePath(for: .original),
-                         admins: [authenticatedUserID])
+                         admins: [authenticatedUserID],
+                         isPrivate: self.isPrivateGroup)
         return group
     }
     

@@ -12,6 +12,7 @@ struct ChatRoomInformationScreen: View
     @ObservedObject var viewModel: ChatRoomInformationViewModel
     @State private var showLeaveGroupAlert: Bool = false
     @State private var presentEditScreen: Bool = false
+    @State private var presentAddMembersSheet: Bool = false
     @State private var refreshID: UUID = UUID()
     
     var body: some View
@@ -61,6 +62,26 @@ struct ChatRoomInformationScreen: View
             
             List {
                 Section {
+                    if viewModel.isAuthUserGroupMember
+                    {
+                        Button {
+                            presentAddMembersSheet = true
+                        } label: {
+                            HStack {
+                                Image(systemName: "person.badge.plus")
+                                    .font(.system(size: 20))
+                                    .frame(width: 37, height: 37)
+                                    .foregroundStyle(Color(ColorScheme.actionButtonsTintColor))
+                                    .padding(.trailing, 10)
+                                
+                                Text("Add members")
+                                    .foregroundStyle(Color(ColorScheme.actionButtonsTintColor))
+                                    .font(.system(size: 16))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    
                     ForEach(viewModel.members) { member in
                         UserView(userItem: member)
                             .onAppear {
@@ -84,6 +105,11 @@ struct ChatRoomInformationScreen: View
             }
             .scrollContentBackground(.hidden)
             .padding(.top, 38)
+            .sheet(isPresented: $presentAddMembersSheet, onDismiss: {
+                viewModel.reloadMembers()
+            }) {
+                AddGroupMembersScreen(chat: viewModel.chat)
+            }
             
         }
         .ignoresSafeArea(.all)

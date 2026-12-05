@@ -64,6 +64,7 @@ class Chat: Object, Codable
     @Persisted var name: String?
     @Persisted var thumbnailURL: String?
     @Persisted var admins: List<String>
+    @Persisted var isPrivate: Bool = false
     
     /// Fields that are ment only for local database:
     @Persisted var isFirstTimeOpened: Bool?
@@ -79,6 +80,7 @@ class Chat: Object, Codable
         case thumbnailURL = "thumbnail_url"
         case admins = "admins"
         case dateCreated = "date_created"
+        case isPrivate = "is_private"
     }
     
     required convenience init(from decoder: Decoder) throws
@@ -93,6 +95,7 @@ class Chat: Object, Codable
         self.name = try container.decodeIfPresent(String.self, forKey: .name)
         self.thumbnailURL = try container.decodeIfPresent(String.self, forKey: .thumbnailURL)
         self.dateCreated = try container.decodeIfPresent(Date.self, forKey: .dateCreated)
+        self.isPrivate = try container.decodeIfPresent(Bool.self, forKey: .isPrivate) ?? false
         
         if let admins = try container.decodeIfPresent([String].self, forKey: .admins) {
             self.admins.append(objectsIn: admins)
@@ -120,6 +123,7 @@ class Chat: Object, Codable
         try container.encodeIfPresent(self.name, forKey: .name)
         try container.encodeIfPresent(self.thumbnailURL, forKey: .thumbnailURL)
         try container.encodeIfPresent(self.dateCreated, forKey: .dateCreated)
+        try container.encode(self.isPrivate, forKey: .isPrivate)
         
         let encodedAdmins = Array(self.admins)
         try container.encode(encodedAdmins, forKey: .admins)
@@ -140,7 +144,8 @@ class Chat: Object, Codable
                      dateCreated: Date? = nil,
                      name: String? = nil,
                      thumbnailURL: String? = nil,
-                     admins: [String]? = nil)
+                     admins: [String]? = nil,
+                     isPrivate: Bool = false)
     {
         self.init()
         
@@ -157,6 +162,7 @@ class Chat: Object, Codable
         if let admins = admins {
             self.admins.append(objectsIn: admins)
         }
+        self.isPrivate = isPrivate
     }
     
     var isGroup: Bool {

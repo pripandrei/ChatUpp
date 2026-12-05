@@ -577,11 +577,18 @@ extension FirebaseChatService
         try await chatDocument(documentPath: chatID).updateData( [participant: FieldValue.delete()])
     }
     
-    @MainActor   
+    @MainActor
     func addParticipant(participant: ChatParticipant, toChat chatID: String) async throws
     {
         let newParticipant = [participant.userID : participant]
         try chatDocument(documentPath: chatID).setData(from: ["participants": newParticipant], merge: true)
+    }
+    
+    @MainActor
+    func addParticipants(_ participants: [ChatParticipant], toChat chatID: String) async throws
+    {
+        let newParticipants = Dictionary(uniqueKeysWithValues: participants.map { ($0.userID, $0) })
+        try chatDocument(documentPath: chatID).setData(from: ["participants": newParticipants], merge: true)
     }
 }
 

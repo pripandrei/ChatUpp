@@ -89,6 +89,7 @@ final class FirestoreSearchService: SearchService
         {
             guard let chatID = result.id else { continue }
             let groupChat = try await FirebaseChatService.shared.fetchChat(withID: chatID)
+            guard !groupChat.isPrivate else { continue }
             groups.append(groupChat)
         }
         return groups

@@ -16,7 +16,7 @@ final class RealmDatabase
 {
     static var shared = RealmDatabase()
     
-    static private let schemaVersion: UInt64 = 27
+    static private let schemaVersion: UInt64 = 28
     
     private var notificationTokens: [NotificationToken]?
     private var realm: Realm?

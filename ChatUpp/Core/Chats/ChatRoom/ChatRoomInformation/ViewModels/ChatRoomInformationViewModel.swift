@@ -90,6 +90,16 @@ extension ChatRoomInformationViewModel
         return RealmDatabase.shared.retrieveObjects(ofType: User.self,
                                                     filter: filter)?.toArray() ?? []
     }
+    
+    func reloadMembers()
+    {
+        guard !chat.isInvalidated else { return }
+        self.membersCount = chat.participants.count
+        let users = retrieveUsers()
+        if !users.isEmpty {
+            self.members = users
+        }
+    }
 }
 
 

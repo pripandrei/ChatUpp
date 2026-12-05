@@ -14,6 +14,7 @@ enum GroupEventMessage: String
     case userJoined
     case photoUpdated
     case nameUpdated
+    case addedUsers
     
     var eventMessage: String
     {
@@ -24,6 +25,7 @@ enum GroupEventMessage: String
         case .userJoined: return "has joined the group"
         case .photoUpdated: return "Group photo updated"
         case .nameUpdated: return "updated name of group"
+        case .addedUsers: return "added"
         }
     }
 }

@@ -111,6 +111,7 @@ final class AlgoliaSearchManager: SearchService
                 let groupID = hit.objectID
                 do {
                     let groupChat = try await FirebaseChatService.shared.fetchChat(withID: groupID)
+                    guard !groupChat.isPrivate else { continue }
                     groups.append(groupChat)
                 } catch {
                     print("Could not decode group chat with id \(groupID): \(error)")
