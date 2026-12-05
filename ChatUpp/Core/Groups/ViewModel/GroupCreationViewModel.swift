@@ -87,12 +87,12 @@ extension GroupCreationViewModel
             
             if !localUsers.isEmpty
             {
-                self.searchedUsers = localUsers
+                self.searchedUsers = excludingAuthUser(localUsers)
                 return
             }
             
             let globalUsers = await performGlobalUserSearch(from: normalizedText)
-            self.searchedUsers = globalUsers
+            self.searchedUsers = excludingAuthUser(globalUsers)
         }
     }
     
@@ -194,9 +194,9 @@ extension GroupCreationViewModel
                 dbChat.conversationMessages.append(message)
             }
             
+            try await processImageSamples()
             try await FirebaseChatService.shared.createNewChat(chat: group)
             try await FirebaseChatService.shared.createMessage(message: message, atChatPath: group.id)
-            try await processImageSamples()
             
             self.chatGroup = group
             
@@ -226,7 +226,7 @@ extension GroupCreationViewModel
     private func fetchUsers() async
     {
         do {
-            self.allUsers = try await FirestoreUserService.shared.fetchUsers()
+            self.allUsers = excludingAuthUser(try await FirestoreUserService.shared.fetchUsers())
         } catch {
             print("Could not fetch users: \(error)")
         }
@@ -235,7 +235,13 @@ extension GroupCreationViewModel
     private func retrieveUsers() -> [User] {
 
         guard let users = RealmDatabase.shared.retrieveObjects(ofType: User.self) else {return []}
-        return Array(users.prefix(50))
+        return excludingAuthUser(Array(users.prefix(50)))
+    }
+    
+    private func excludingAuthUser(_ users: [User]) -> [User]
+    {
+        guard let authUserID = AuthenticationManager.shared.authenticatedUser?.uid else { return users }
+        return users.filter { $0.id != authUserID }
     }
 }
 

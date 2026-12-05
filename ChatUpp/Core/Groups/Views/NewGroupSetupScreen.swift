@@ -50,26 +50,27 @@ struct NewGroupSetupScreen: View
     {
         ToolbarItem(placement: .topBarTrailing)
         {
-            if isGroupCreationInProgress
-            {
-                ProgressView()
-                    .progressViewStyle(.circular)
-                    .padding(.trailing, 8)
-                    .scaleEffect(1.3)
-                    .tint(Color(ColorScheme.actionButtonsTintColor))
-            } else {
-                Button {
-                    dismissKeyboard()
-                    self.isGroupCreationInProgress = true
-                    Task {
-                        await initiateGroupCreationProcess()
-                    }
-                } label: {
-                    Text("Create")
-                        .foregroundStyle(viewModel.groupName.isEmpty ? .gray : Color(ColorScheme.actionButtonsTintColor))
+            Button {
+                guard !isGroupCreationInProgress else { return }
+                dismissKeyboard()
+                self.isGroupCreationInProgress = true
+                Task {
+                    await initiateGroupCreationProcess()
                 }
-                .disabled(viewModel.groupName.isEmpty)
+            } label: {
+                Text("Create")
+                    .foregroundStyle(viewModel.groupName.isEmpty ? .gray : Color(ColorScheme.actionButtonsTintColor))
+                    .opacity(isGroupCreationInProgress ? 0 : 1)
+                    .overlay {
+                        if isGroupCreationInProgress {
+                            ProgressView()
+                                .progressViewStyle(.circular)
+                                .scaleEffect(1.3)
+                                .tint(Color(ColorScheme.actionButtonsTintColor))
+                        }
+                    }
             }
+            .disabled(viewModel.groupName.isEmpty)
         }
     }
 }
