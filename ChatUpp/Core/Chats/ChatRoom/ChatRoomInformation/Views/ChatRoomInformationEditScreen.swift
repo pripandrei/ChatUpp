@@ -17,6 +17,7 @@ struct ChatRoomInformationEditScreen: View
     @State private var photoPickerItem: PhotosPickerItem?
     @State private var imageDataContainer: IdentifiableItem<Data>?
     @State private var isLoading: Bool = false
+    @State private var showDeleteGroupAlert: Bool = false
     @Binding private var refreshID: UUID
     
     init(chat: Chat, refreshID: Binding<UUID>)
@@ -45,6 +46,13 @@ struct ChatRoomInformationEditScreen: View
                     headerView()
                 }
                 .listRowBackground(Color(ColorScheme.listCellBackgroundColor))
+                
+                if viewModel.isGroupCreator {
+                    Section {
+                        deleteGroupButton()
+                    }
+                    .listRowBackground(Color(ColorScheme.listCellBackgroundColor))
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Color(ColorScheme.appBackgroundColor))
@@ -52,8 +60,27 @@ struct ChatRoomInformationEditScreen: View
                 toolbarContent()
             }
             .toolbarBackground(.hidden, for: .navigationBar)
+            .listSectionSpacingIfAvailable(10)
         }
         .isLoading(isLoading)
+        .alert("Delete group", isPresented: $showDeleteGroupAlert) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) {
+                Task {
+                    self.isLoading = true
+                    do {
+                        try await viewModel.deleteGroup()
+                    } catch {
+                        print("Error while deleting group: \(error)")
+                    }
+                    self.isLoading = false
+                    dismiss()
+                    Utilities.windowRoot?.navigationController?.popToRootViewController(animated: true)
+                }
+            }
+        } message: {
+            Text("Are you sure you want to delete this group? This action cannot be undone.")
+        }
     }
 }
 
@@ -75,6 +102,34 @@ extension ChatRoomInformationEditScreen
             case .title: return rawValue.capitalized
             case .groupInfo: return "Description"
             }
+        }
+    }
+}
+
+//MARK: - Delete group
+extension ChatRoomInformationEditScreen
+{
+    private func deleteGroupButton() -> some View {
+        Button {
+            showDeleteGroupAlert = true
+        } label: {
+            Text("Delete Group")
+                .font(.body)
+                .foregroundStyle(.red)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private extension View
+{
+    @ViewBuilder
+    func listSectionSpacingIfAvailable(_ spacing: CGFloat) -> some View {
+        if #available(iOS 17.0, *) {
+            self.listSectionSpacing(spacing)
+        } else {
+            self
         }
     }
 }

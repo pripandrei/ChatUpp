@@ -170,7 +170,7 @@ extension GroupCreationViewModel
                          dateCreated: Date(),
                          name: self.groupName,
                          thumbnailURL: imageSampleRepository?.imagePath(for: .original),
-                         admins: [])
+                         admins: [authenticatedUserID])
         return group
     }
     

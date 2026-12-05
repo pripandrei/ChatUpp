@@ -378,6 +378,16 @@ extension ChatsViewModel
                     }
                 }
             }.store(in: &cancellables)
+        
+        ChatManager.shared.$deletedChatID
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] chatID in
+                guard let chatID,
+                      let chat = RealmDatabase.shared.retrieveSingleObject(ofType: Chat.self,
+                                                                         primaryKey: chatID)
+                else { return }
+                self?.handleRemovedChat(chat)
+            }.store(in: &cancellables)
     }
 }
 

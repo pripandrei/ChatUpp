@@ -22,16 +22,18 @@ final class ChatRoomInformationViewModel: SwiftUI.ObservableObject
     }
     
     var isAuthUserGroupMember: Bool {
+        guard !chat.isInvalidated else { return false }
         return RealmDatabase.shared.retrieveSingleObject(ofType: Chat.self, primaryKey: chat.id) != nil
     }
     
     var groupName: String {
-        chat.name ?? "Test group name here to see the limit of the line where name is displayed so yes"
+        guard !chat.isInvalidated else { return "" }
+        return chat.name ?? "Test group name here to see the limit of the line where name is displayed so yes"
     }
     
     var imageThumbnailPath: String?
     {
-        guard let path = chat.thumbnailURL else { return nil }
+        guard !chat.isInvalidated, let path = chat.thumbnailURL else { return nil }
         return path
     }
     
@@ -63,6 +65,8 @@ extension ChatRoomInformationViewModel
     @MainActor
     func fetchUsers() async
     {
+        guard !chat.isInvalidated else { return }
+        
         do {
             let newMemberIDs = Array(chat.participants
                 .filter { !self.members.map { $0.id }.contains($0.userID) }
@@ -79,6 +83,8 @@ extension ChatRoomInformationViewModel
     
     private func retrieveUsers() -> [User]
     {
+        guard !chat.isInvalidated else { return [] }
+        
         let membersID = Array(chat.participants.map { $0.userID })
         let filter = NSPredicate(format: "id IN %@", membersID)
         return RealmDatabase.shared.retrieveObjects(ofType: User.self,
@@ -94,7 +100,8 @@ extension ChatRoomInformationViewModel
     @MainActor
     func leaveGroup() async throws
     {
-        guard let authUserID = try? AuthenticationManager.shared.getAuthenticatedUser().uid else {return}
+        guard !chat.isInvalidated,
+              let authUserID = try? AuthenticationManager.shared.getAuthenticatedUser().uid else { return }
         removeRealmParticipant(with: authUserID)
         
         let text = GroupEventMessage.userLeft.eventMessage
@@ -113,6 +120,8 @@ extension ChatRoomInformationViewModel
     
     private func removeRealmParticipant(with authUserID: String)
     {
+        guard !chat.isInvalidated else { return }
+        
         RealmDatabase.shared.update(object: chat) { realmChat in
             guard let authParticipantIndex = realmChat.participants.firstIndex(where: { $0.userID == authUserID }) else { return }
             realmChat.participants.remove(at: authParticipantIndex)
@@ -122,6 +131,8 @@ extension ChatRoomInformationViewModel
     @MainActor
     private func createMessage(messageText text: String) async throws -> Message
     {
+        guard !chat.isInvalidated else { throw ChatEditError.chatDeleted }
+        
         let authUserID = AuthenticationManager.shared.authenticatedUser!.uid
         let seenByValue = chat.isGroup ? [authUserID] : nil
         

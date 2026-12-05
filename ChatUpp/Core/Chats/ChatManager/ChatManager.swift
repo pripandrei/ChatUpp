@@ -24,6 +24,7 @@ final class ChatManager
     @Published private(set) var newCreatedChat: Chat?
 //    @Published private(set) var newCreatedMessage: Message?
     @Published private(set) var joinedGroupChat: Chat?
+    @Published private(set) var deletedChatID: String?
     private(set) var newCreatedMessageSubject = PassthroughSubject<Message,Never>()
     private(set) var newStickerSubject = PassthroughSubject<String,Never>()
 
@@ -45,6 +46,11 @@ final class ChatManager
     func broadcastJoinedGroupChat(_ chat: Chat)
     {
         joinedGroupChat = chat
+    }
+    
+    func broadcastDeletedChat(_ chatID: String)
+    {
+        deletedChatID = chatID
     }
     
     func addNewSticker(_ path: String)
