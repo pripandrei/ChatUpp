@@ -333,7 +333,11 @@ final class ChatRoomRootView: UIView
     init(backgroundImage: UIImage)
     {
         self.backgroungImage = backgroundImage
-        super.init(frame: .zero)
+        /// start with a real-sized frame: `setInputBarParametersVisibility` forces a
+        /// layout pass from `viewDidLoad` (before the view is sized by the navigation
+        /// stack), and a zero-width frame makes the greeting / input bar insets
+        /// unsatisfiable (Auto Layout "Unable to simultaneously satisfy" warnings)
+        super.init(frame: UIScreen.main.bounds)
         setupLayout()
     }
     
