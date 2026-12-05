@@ -82,6 +82,12 @@ final class ChatRoomViewController: UIViewController
     /// re-apply the snapshot and re-scroll (the "table shifts back and forth
     /// on chat room open" bug).
     private var didFinalizeConversationSetup: Bool = false
+    /// True only after every step of `setupController()` has run. `viewDidLayoutSubviews`
+    /// can fire mid-setup (e.g. `performAdditionalSetupForRootView` forces a layout pass
+    /// via `setInputBarParametersVisibility` -> `layoutIfNeeded`), and for a fresh chat
+    /// the initialization status is already `.finished` at that point - without this
+    /// guard `finalizeConversationSetup` would run before `dataSourceManager` exists.
+    private var didFinishControllerSetup: Bool = false
     
     /// Active for a short window after the initial landing: on a freshly
     /// fetched chat the landing targets a content size built on ESTIMATED row
@@ -242,14 +248,15 @@ final class ChatRoomViewController: UIViewController
 
     private func setupController()
     {
-        self.performAdditionalSetupForRootView()
         self.configureTableView()
+        self.performAdditionalSetupForRootView()
         self.addGestureToTableView()
         self.setNavigationBarItems()
         self.addTargetsToButtons()
         self.addKeyboardNotificationObservers()
         self.setupBinding()
         self.updateTableViewBottomInset(animated: false)
+        self.didFinishControllerSetup = true
     }
     
     private func performAdditionalSetupForRootView()
@@ -296,6 +303,9 @@ final class ChatRoomViewController: UIViewController
     
     private func finalizeConversationSetup()
     {
+        /// a layout pass triggered mid-`setupController` can land here before
+        /// `dataSourceManager` exists (fresh chats report `.finished` from init)
+        guard didFinishControllerSetup else { return }
         /// the chat was deleted while the room was still loading
         guard !viewModel.isChatDeleted else { return }
         /// only ever run once (see note on `didFinalizeConversationSetup`)
