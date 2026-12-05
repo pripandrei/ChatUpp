@@ -500,13 +500,12 @@ final class ChatRoomRootView: UIView
     func setInputBarParametersVisibility(shouldHideJoinButton: Bool, shouldAnimate: Bool = false)
     {
         joinChatRoomButton.isHidden = shouldHideJoinButton
-        
-        self.messageTextView.layer.opacity = 0.0
-        self.voiceRecButton.layer.opacity = 0.0
-        self.addPictureButton.layer.opacity = 0.0
-        self.textViewTrailingItemView.layer.opacity = 0.0
-        self.textViewGlassBackground?.layer.opacity = 0.0
-        
+
+        /// visibility is managed with `isHidden` only - the glass controls
+        /// (`voiceRecButton`, `addPictureButton`, `textViewGlassBackground`)
+        /// never render their Liquid Glass effect under layer opacity < 1 or
+        /// while it animates, which left them stuck in the flat fallback look
+        /// after the join transition (see `scrollBadgeButton` below)
         UIView.animate(withDuration: shouldAnimate ? 0.5 : 0.0)
         {
             self.messageTextView.isHidden = !shouldHideJoinButton
@@ -514,12 +513,7 @@ final class ChatRoomRootView: UIView
             self.addPictureButton.isHidden = !shouldHideJoinButton
             self.textViewTrailingItemView.isHidden = !shouldHideJoinButton
             self.textViewGlassBackground?.isHidden = !shouldHideJoinButton
-            
-            self.messageTextView.layer.opacity = 1.0
-            self.voiceRecButton.layer.opacity = 1.0
-            self.addPictureButton.layer.opacity = 1.0
-            self.textViewTrailingItemView.layer.opacity = 1.0
-            self.textViewGlassBackground?.layer.opacity = 1.0
+            self.layoutIfNeeded()
         }
     }
  
