@@ -77,5 +77,4 @@ node_modules/
 
 # build script
 run.sh
-/Users/andrei/Documents/Swift\ learn/ChatUpp/run.sh
-/Users/andrei/Documents/Swift\ learn/ChatUpp/run_on_sim.sh
+run_on_sim.sh
