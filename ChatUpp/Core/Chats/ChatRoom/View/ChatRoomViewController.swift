@@ -71,6 +71,11 @@ final class ChatRoomViewController: UIViewController
     /// completion (`scrollViewDidEndScrollingAnimation`) can re-land the view
     /// on the real bottom edge - see `settleScrollAtNewestMessage`.
     private var isScrollingToNewestMessage: Bool = false
+    private var messageFlightDisplayLink  : CADisplayLink?
+    private var messageFlightStartOffsetY : CGFloat = 0
+    private var messageFlightTargetOffsetY: CGFloat = 0
+    private var messageFlightStartedAt    : CFTimeInterval = 0
+    private var messageFlightDuration     : TimeInterval = 0
     /// Last self-sized height per message, fed back as the row estimate:
     /// without it every diffable apply re-estimates off-screen rows from the
     /// static per-type guesses, and `contentSize` balloons/deflates by
@@ -338,6 +343,18 @@ final class ChatRoomViewController: UIViewController
         } else {
             /// no unseen messages: land on the newest message
             self.scrollToBottom(animated: false, delayed: false)
+        }
+
+        /// the initial landing may sit away from the newest message (e.g. on
+        /// the unseen divider): reveal the scroll-to-bottom badge right away,
+        /// together with the unseen counter - the reveal is user-scroll gated
+        /// in scrollViewDidScroll, so it must be applied explicitly here
+        if !isNewestCellFullyVisible {
+            /// resolve the badge's frame before the reveal cross-dissolve
+            /// snapshots the button, so the counter is pill shaped and in
+            /// place from the very first visible frame
+            rootView.layoutIfNeeded()
+            toggleScrollBadgeButtonVisibility(shouldBeHidden: false)
         }
         
         /// the estimate -> real height cascade resolves over the next frames
@@ -1136,7 +1153,7 @@ extension ChatRoomViewController
         }
     }
     
-    private func scrollToNewestMessage(animated: Bool)
+    private func scrollToNewestMessage(animated: Bool, flightDuration: TimeInterval? = nil)
     {
         let tableView = rootView.tableView
         tableView.layoutIfNeeded()
@@ -1153,6 +1170,18 @@ extension ChatRoomViewController
             /// (`scrollViewDidEndScrollingAnimation`) the view is re-landed
             /// on the real bottom via `settleScrollAtNewestMessage`.
             isScrollingToNewestMessage = true
+            
+            if let flightDuration
+            {
+                /// the offset is driven frame by frame with a display link
+                /// instead of an `UIView.animate` + `layoutIfNeeded` flight:
+                /// inside an animation context the cells' own layout gets
+                /// animated too, and messages scrolled in mid-flight appeared
+                /// with invisible content
+                startAnimatedFlightToNewestMessage(duration: flightDuration)
+                return
+            }
+            
             tableView.setContentOffset(CGPoint(x: tableView.contentOffset.x,
                                                y: bottomOffsetY(for: tableView)),
                                        animated: true)
@@ -1163,6 +1192,56 @@ extension ChatRoomViewController
                                            y: bottomOffsetY(for: tableView)),
                                    animated: false)
         settleScrollAtNewestMessage()
+    }
+
+    /// interpolates the scroll flight to the newest message over a fixed,
+    /// eased duration. Driven with a CADisplayLink so cell configuration
+    /// stays completely outside any animation context (an `UIView.animate` +
+    /// `layoutIfNeeded` flight animated the cells' own layout, leaving their
+    /// content invisible mid-flight).
+    private func startAnimatedFlightToNewestMessage(duration: TimeInterval)
+    {
+        let tableView = rootView.tableView
+
+        messageFlightStartOffsetY  = tableView.contentOffset.y
+        messageFlightTargetOffsetY = bottomOffsetY(for: tableView)
+        messageFlightStartedAt     = CACurrentMediaTime()
+        messageFlightDuration      = duration
+
+        isScrollingToNewestMessage = true
+
+        messageFlightDisplayLink?.invalidate()
+        let displayLink = CADisplayLink(target: self,
+                                        selector: #selector(updateMessageFlight))
+        displayLink.add(to: .main, forMode: .common)
+        messageFlightDisplayLink = displayLink
+    }
+
+    @objc private func updateMessageFlight()
+    {
+        /// a user-driven scroll took over mid-flight: stop driving the
+        /// offset and skip the landing correction
+        guard isScrollingToNewestMessage else
+        {
+            messageFlightDisplayLink?.invalidate()
+            messageFlightDisplayLink = nil
+            return
+        }
+
+        let progress = min((CACurrentMediaTime() - messageFlightStartedAt) / messageFlightDuration, 1)
+        /// smoothstep ease-in-out keeps the flight readable at both ends
+        let eased = progress * progress * (3 - 2 * progress)
+
+        rootView.tableView.contentOffset.y = messageFlightStartOffsetY
+            + (messageFlightTargetOffsetY - messageFlightStartOffsetY) * eased
+
+        if progress >= 1
+        {
+            messageFlightDisplayLink?.invalidate()
+            messageFlightDisplayLink = nil
+            isScrollingToNewestMessage = false
+            settleScrollAtNewestMessage()
+        }
     }
     
     /// lands precisely on the bottom edge after a direct (non animated)
@@ -2514,6 +2593,8 @@ extension ChatRoomViewController: UITableViewDelegate
                 self.rootView.setScrollBadgeLoading(false)
             }
 
+            let catchUpStartedAt = Date()
+
             /// hard bound (40 pages * ~50 messages): the caught-up check can
             /// never stop the loop if `recentMessageID` keeps moving while
             /// new messages arrive during the fetch, so the page count must
@@ -2565,7 +2646,15 @@ extension ChatRoomViewController: UITableViewDelegate
                 try? await Task.sleep(for: .milliseconds(100))
             }
 
-            self.scrollToNewestMessage(animated: true)
+            /// keep the loading state readable: an instant catch-up must
+            /// still hold the spinner for a beat before the flight
+            let loadingElapsed = Date().timeIntervalSince(catchUpStartedAt)
+            if loadingElapsed < 0.5
+            {
+                try? await Task.sleep(for: .seconds(0.4 - loadingElapsed))
+            }
+
+            self.scrollToNewestMessage(animated: true, flightDuration: 0.5)
         }
     }
 }
