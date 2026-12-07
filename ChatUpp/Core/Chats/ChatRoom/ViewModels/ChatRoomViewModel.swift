@@ -1619,11 +1619,20 @@ extension ChatRoomViewModel
 {
     var mediaItems: [MediaItem]
     {
-        return conversation!.conversationMessages
-            .filter("imagePath != nil")
+        guard let conversation = conversation, !conversation.isInvalidated else { return [] }
+        
+        /// A group opened by a non-member has no Realm-backed conversation:
+        /// its messages are never persisted and live only in the loaded clusters.
+        let messages: [Message] = conversation.realm == nil
+            ? getCurrentMessagesFromCluster()
+            : Array(conversation.conversationMessages)
+        
+        return messages
+            .filter { !$0.isInvalidated && $0.imagePath != nil }
             .sorted(by: { $0.timestamp < $1.timestamp })
             .compactMap { message in
-                guard let url = CacheManager.shared.getURL(for: message.imagePath!) else {return nil}
+                guard let imagePath = message.imagePath,
+                      let url = CacheManager.shared.getURL(for: imagePath) else { return nil }
                 return MediaItem(
                     imagePath: url,
                     imageText: message.messageBody)

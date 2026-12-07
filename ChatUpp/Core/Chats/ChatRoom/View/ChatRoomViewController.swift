@@ -2270,6 +2270,7 @@ extension ChatRoomViewController: UITableViewDelegate
     {
         guard let imageView = cell.messageImageView else {return}
         let items = self.viewModel.mediaItems
+        guard !items.isEmpty else { return }
         
         let initialIndex = items.firstIndex { $0.imagePath.lastPathComponent == cell.cellViewModel.message?.imagePath }
          
@@ -2932,6 +2933,9 @@ extension ChatRoomViewController: UIGestureRecognizerDelegate
         switch gesture.state
         {
         case .began:
+            /// a group opened by a non-member has no reply/input bar, so the
+            /// drag may not capture a message either
+            guard viewModel.shouldHideJoinGroupOption else { return }
             /// The drag takes the pressed message over: the pending / running
             /// press-in sink is torn down right here and the bubble springs
             /// back to full size while the cell starts following the finger -
@@ -3004,6 +3008,11 @@ extension ChatRoomViewController
     {
         guard let panGesture = gestureRecognizer as? UIPanGestureRecognizer else {
             return true
+        }
+        
+        /// drag-to-reply is not available when the group has not been joined
+        guard viewModel.shouldHideJoinGroupOption else {
+            return false
         }
         
         let translation = panGesture.translation(in: rootView.tableView)

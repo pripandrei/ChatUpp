@@ -26,7 +26,7 @@ final class ConversationRealmService
     
     func addMessagesToConversationInRealm(_ messages: [Message])
     {
-        guard let conversation = conversation else { return }
+        guard let conversation = conversation, conversation.realm != nil else { return }
         
         let existingIDs = Set(conversation.conversationMessages.map(\.id))
         
@@ -51,7 +51,7 @@ final class ConversationRealmService
     
     func updateChatOpenStatusIfNeeded()
     {
-        guard let conversation = conversation else { return }
+        guard let conversation = conversation, conversation.realm != nil else { return }
         
         if conversation.isFirstTimeOpened != false {
             RealmDatabase.shared.update(object: conversation) { $0.isFirstTimeOpened = false }
@@ -60,7 +60,7 @@ final class ConversationRealmService
     
     func addMessagesToRealmChat(_ messages: [Message])
     {
-        guard let conversation = conversation else { return }
+        guard let conversation = conversation, conversation.realm != nil else { return }
         
         RealmDatabase.shared.update(object: conversation) { chat in
             chat.conversationMessages.append(objectsIn: messages)
@@ -92,6 +92,7 @@ final class ConversationRealmService
     func getUnreadMessagesCountFromRealm() -> Int
     {
         guard let conversation = conversation,
+              conversation.realm != nil,
               let userID = authenticatedUserID
         else { return 0 }
         

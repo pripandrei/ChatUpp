@@ -20,6 +20,7 @@ final class MessageContentViewModel
     
     private(set) var messageImageDataSubject = PassthroughSubject<Data, Never>()
     private var cancellables: Set<AnyCancellable> = []
+    private var observeRetryCount = 0
     
     private(set) var messageComponentsViewModel: MessageComponentsViewModel!
     
@@ -192,6 +193,11 @@ extension MessageContentViewModel
         
         /// message on creation is added to realm after this object is initiated, so check and delay observer
         if message.realm == nil {
+            /// messages of a group the user is not a member of are never
+            /// persisted locally: stop retrying instead of looping forever
+            guard observeRetryCount < 10 else { return }
+            observeRetryCount += 1
+            
             Task { @MainActor in
                 try await Task.sleep(for: .seconds(0.3))
                 self.observeMainMessage()

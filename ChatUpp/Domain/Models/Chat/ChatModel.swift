@@ -170,6 +170,7 @@ class Chat: Object, Codable
     }
     
     func getMessages() -> [Message] {
+        guard self.realm != nil else { return [] }
         return Array(conversationMessages.sorted(byKeyPath: Message.CodingKeys.timestamp.rawValue, ascending: true))
     }
     
@@ -187,6 +188,7 @@ class Chat: Object, Codable
     }
     
     func getFirstMessage() -> Message? {
+        guard self.realm != nil else { return nil }
         return conversationMessages.sorted(byKeyPath: Message.CodingKeys.timestamp.rawValue, ascending: true).first
     }
     
