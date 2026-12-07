@@ -16,8 +16,17 @@ class ReactionViewModel: SwiftUI.ObservableObject
     
     init(reactions: [Reaction])
     {
-        self.currentReactions = reactions.map { $0.freeze() }
-        self.reactionsCount = countReactions(reactions)
+        let validReactions = reactions.filter { !$0.isInvalidated }
+        self.currentReactions = validReactions.compactMap(snapshot(of:))
+        self.reactionsCount = countReactions(validReactions)
+    }
+    
+    /// Reactions of messages that were never persisted locally (e.g. a group
+    /// the user is not a member of) are unmanaged and cannot be frozen.
+    private func snapshot(of reaction: Reaction) -> Reaction?
+    {
+        guard !reaction.isInvalidated else { return nil }
+        return reaction.realm == nil ? reaction : reaction.freeze()
     }
     
     var reactions: [Reaction] {
@@ -32,17 +41,18 @@ class ReactionViewModel: SwiftUI.ObservableObject
     func countReactions(_ reactions: [Reaction]) -> Int
     {
         return reactions.reduce(0) { count, reaction in
-            //            if reaction.isInvalidated { return count }
+            guard !reaction.isInvalidated else { return count }
             return count + reaction.userIDs.count
         }
     }
     
     func updateMessage(_ reactions: [Reaction])
     {
-        self.reactionsCount = countReactions(reactions)
+        let validReactions = reactions.filter { !$0.isInvalidated }
+        self.reactionsCount = countReactions(validReactions)
         
         syncReactions(original: &currentReactions,
-                      with: Array(reactions.prefix(4)))
+                      with: Array(validReactions.prefix(4)))
     }
     
     func syncReactions(
@@ -62,10 +72,10 @@ class ReactionViewModel: SwiftUI.ObservableObject
         let originalEmojiSet = Set(original.map(\.emoji))
 
         // Append new reactions
-        for reaction in incoming {
-            if !originalEmojiSet.contains(reaction.emoji) {
-                let freezedReaction = reaction.freeze()
-                original.append(freezedReaction)
+        for reaction in incoming where !reaction.isInvalidated {
+            if !originalEmojiSet.contains(reaction.emoji),
+               let reactionSnapshot = snapshot(of: reaction) {
+                original.append(reactionSnapshot)
             }
         }
     }

@@ -47,6 +47,18 @@ final class ResultsTableController: UITableViewController {
         // Fixes cumulative upward content shift of the search results
         // after pushing/popping a view controller while search is active
         tableView.contentOffset.y = -tableView.adjustedContentInset.top
+        pruneInvalidResults()
+    }
+    
+    /// Drops results backed by Realm objects that were deleted (e.g. the user
+    /// left the group or removed the chat) while the results were displayed.
+    @discardableResult
+    func pruneInvalidResults() -> Bool {
+        let validResults = filteredResults.filter { $0.chat?.isInvalidated != true }
+        guard validResults.count != filteredResults.count else { return false }
+        filteredResults = validResults
+        tableView.reloadData()
+        return true
     }
 
     private func configureTextLabel() {
@@ -149,8 +161,18 @@ extension ResultsTableController
 
         searchBar?.resignFirstResponder()
         
+        let result = filteredResults[indexPath.item]
+        guard result.chat?.isInvalidated != true else {
+            pruneInvalidResults()
+            return
+        }
+        
         Timer.scheduledTimer(withTimeInterval: 0.2, repeats: false) { _ in
-            let result = self.filteredResults[indexPath.item]
+            guard result.chat?.isInvalidated != true else {
+                self.pruneInvalidResults()
+                return
+            }
+            
             var conversationViewModel: ChatRoomViewModel!
         
             defer {

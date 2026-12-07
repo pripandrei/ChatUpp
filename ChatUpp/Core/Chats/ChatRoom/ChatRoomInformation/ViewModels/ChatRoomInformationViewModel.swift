@@ -31,21 +31,39 @@ final class ChatRoomInformationViewModel: SwiftUI.ObservableObject
         return chat.name ?? "Test group name here to see the limit of the line where name is displayed so yes"
     }
     
-    var imageThumbnailPath: String?
-    {
-        guard !chat.isInvalidated, let path = chat.thumbnailURL else { return nil }
-        return path
-    }
+    @Published private(set) var groupImageData: Data?
     
     lazy var authenticatedUser: User? = {
         guard let key = AuthenticationManager.shared.authenticatedUser?.uid else { return nil }
         return RealmDatabase.shared.retrieveSingleObject(ofType: User.self, primaryKey: key)
     }()
     
-    func retrieveGroupImage() -> Data?
+    /// Members other than the creator may never have downloaded the group
+    /// image, so fall back to storage when it is not cached locally. The
+    /// already cached chat-cell thumbnail is shown until the original loads.
+    @MainActor
+    func loadGroupImage() async
     {
-        guard let path = imageThumbnailPath else { return nil }
-        return CacheManager.shared.retrieveData(from: path)
+        guard !chat.isInvalidated, let originalPath = chat.thumbnailURL else {
+            groupImageData = nil
+            return
+        }
+        
+        if let cachedData = CacheManager.shared.retrieveData(from: originalPath) {
+            groupImageData = cachedData
+            return
+        }
+        
+        if let thumbnailData = CacheManager.shared.retrieveData(from: originalPath.addSuffix("medium")) {
+            groupImageData = thumbnailData
+        }
+        
+        let imageData = try? await SupabaseStorageManager.shared.getImage(from: .group(chat.id),
+                                                                          imagePath: originalPath)
+        guard let imageData else { return }
+        
+        CacheManager.shared.saveData(imageData, toPath: originalPath)
+        groupImageData = imageData
     }
 }
 

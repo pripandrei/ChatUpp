@@ -59,6 +59,9 @@ struct ChatRoomInformationScreen: View
                 }
             }
             .frame(width: UIScreen.main.bounds.width, height: 400)
+            .task(id: refreshID) {
+                await viewModel.loadGroupImage()
+            }
             
             List {
                 Section {
@@ -129,7 +132,7 @@ extension ChatRoomInformationScreen
         GeometryReader { geometry in
             let width = geometry.size.width
             
-            if let imageData = viewModel.retrieveGroupImage(),
+            if let imageData = viewModel.groupImageData,
                let image = UIImage(data: imageData)
             {
                 Image(uiImage: image)

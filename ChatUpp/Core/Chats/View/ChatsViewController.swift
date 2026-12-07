@@ -103,6 +103,7 @@ class ChatsViewController: UIViewController {
                     moveRow(from: from, to: to)
                 case .removed(let rowPosition):
                    removeRow(from: rowPosition)
+                   refreshSearchResultsIfNeeded()
                 default: break
                 }
             }.store(in: &subscriptions)
@@ -278,6 +279,14 @@ extension ChatsViewController: UISearchResultsUpdating {
         resultsTableController.filteredResults = filteredResults
         resultsTableController.tableView.reloadData()
         resultsTableController.toggleSkeletonAnimation(value)
+    }
+    
+    /// A removed chat must disappear from the on-going search, otherwise the
+    /// results keep stale (deleted) Realm objects that crash when opened.
+    private func refreshSearchResultsIfNeeded()
+    {
+        guard searchController.isActive else { return }
+        updateSearchResults(for: searchController)
     }
     
     // TODO: Transfer to viewModel

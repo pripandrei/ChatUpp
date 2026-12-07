@@ -27,7 +27,8 @@ final class ReactionUIView: UIView
     
     private func setupReaction()
     {
-        let reactionVM = ReactionViewModel(reactions: Array(message.reactions))
+        let reactions = message.isInvalidated ? [] : Array(message.reactions)
+        let reactionVM = ReactionViewModel(reactions: reactions)
         self.viewModel = reactionVM
         let hostView = UIHostingController(rootView: ReactionBadgeView(viewModel: reactionVM))
        
@@ -81,6 +82,7 @@ final class ReactionUIView: UIView
     
     func updateReactions(on view: ContainerView)
     {
+        guard !message.isInvalidated else { return }
         self.viewModel?.updateMessage(Array(self.message.reactions))
         view.superview?.layoutIfNeeded()
         self.reactionView?.invalidateIntrinsicContentSize()
