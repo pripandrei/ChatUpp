@@ -779,10 +779,76 @@ extension ChatRoomViewModel
                 {
                     try await Task.sleep(for: .seconds(7))
                 }
-                await initializeWithRemoteData()
+                await initializeConversationData()
             }
         }
         else { initializeWithLocalData() }
+    }
+    
+    /// A stale remote unseen counter (e.g. a failed/raced remote decrement)
+    /// keeps claiming unseen messages that no longer exist unseen anywhere.
+    /// That mismatch makes `shouldFetchNewMessages` true and
+    /// `shouldDisplayLastMessage` false for a chat whose local data is already
+    /// complete: the room then takes the remote initialization path on every
+    /// open, local pagination stays disabled (every page comes from the
+    /// network) and the chat's recent message is dropped from the initial
+    /// load, only re-appearing after the user scrolls up and back down.
+    /// When the counter claims more unseen messages than the local db has,
+    /// verify against the remote db first: if no unseen message exists there,
+    /// the counter is stale and gets reset to the real local unseen count
+    /// (locally and remotely).
+    /// Group chats are skipped: their unseen state lives in `seenBy` and has
+    /// no single remote "any unseen message?" check.
+    @MainActor
+    private func reconcileUnseenCounterIfNeeded() async
+    {
+        guard let conversation = conversation,
+              conversation.realm != nil,
+              !conversation.isGroup else { return }
+        
+        let remoteUnseenCount = authParticipantUnreadMessagesCount
+        guard remoteUnseenCount > 0 else { return }
+        
+        let localUnseenCount = realmService?.getUnreadMessagesCountFromRealm() ?? 0
+        guard localUnseenCount < remoteUnseenCount,
+              let firestoreService else { return }
+        
+        do {
+            let remoteUnseenMessage = try await firestoreService.getFirstUnseenMessageFromFirestore(from: conversation.id)
+            guard remoteUnseenMessage == nil else { return }
+        } catch {
+            return
+        }
+        
+        let delta = localUnseenCount - remoteUnseenCount
+        let threadSafeChat = RealmDatabase.shared.makeThreadSafeObject(object: conversation)
+        
+        await unseenMessageCounterUpdater.updateLocal(chat: threadSafeChat,
+                                                      userID: authUser.uid,
+                                                      delta: delta)
+        await unseenMessageCounterUpdater.scheduleRemoteUpdate(chatID: conversation.id,
+                                                               userID: authUser.uid,
+                                                               delta: delta)
+        
+        unseenMessagesCount = localUnseenCount
+    }
+    
+    @MainActor
+    private func initializeConversationData() async
+    {
+        await reconcileUnseenCounterIfNeeded()
+        
+        /// the reconciliation may clear a stale unseen counter, which turns
+        /// the remote initialization off for chats whose local data is
+        /// already complete
+        if shouldFetchNewMessages
+        {
+            await initializeWithRemoteData()
+        }
+        else
+        {
+            initializeWithLocalData()
+        }
     }
     
     @MainActor
@@ -817,12 +883,14 @@ extension ChatRoomViewModel
         defer { conversationInitializationStatus = .finished }
         
         var messages = prepareMessagesForConversationInitialization()
+        print("[DIAG] init local load: prepared=\(messages.count), realmTotal=\(conversation?.conversationMessages.count ?? -1), localUnseen=\(realmService?.getUnreadMessagesCountFromRealm() ?? -1), remoteUnseen=\(authParticipantUnreadMessagesCount), fetchNew=\(shouldFetchNewMessages), displayLast=\(shouldDisplayLastMessage)")
         guard !messages.isEmpty else {return}
         
         if !shouldDisplayLastMessage {
             messages.removeLast()
         }
         messageClusterRepository.addMessages(messages)
+        print("[DIAG] clusters after init: \(messageClusterRepository.messageClusters.reduce(0) { $0 + $1.items.count })")
         validateMessagesForDeletion(messages)
         updateChatOpenStatusIfNeeded()
         
@@ -883,6 +951,7 @@ extension ChatRoomViewModel
         
         if !paginatedMessages.isEmpty
         {
+            print("[DIAG] local pag \(ascending ? "ASC" : "DESC"): got=\(paginatedMessages.count), clusters now=\(messageClusterRepository.messageClusters.reduce(0) { $0 + $1.items.count })")
             messageClusterRepository.addMessages(paginatedMessages)
             /// `paginatedMessages` is ascending, so anchor the follow-up listener
             /// at the far end of the page in the fetch direction.
@@ -909,8 +978,13 @@ extension ChatRoomViewModel
             return messages /// already ascending
         }
         
-        /// older messages: anchor at the oldest loaded message, fetch downwards
-        guard let startMessage = messageClusterRepository.messageClusters.first?.items.first?.message
+        /// older messages: anchor at the oldest loaded message, fetch downwards.
+        /// The first item can be the "Unseen Messages" divider cell (it holds
+        /// no message), so anchor at the first real message instead - otherwise
+        /// local pagination would bail out and hand over to remote pagination
+        /// even though the local db still has older messages.
+        let oldestLoadedItems = messageClusterRepository.messageClusters.first?.items ?? []
+        guard let startMessage = oldestLoadedItems.compactMap({ $0.message }).first
         else {return [] }
 
         let messages = conversation.getMessages(startingFrom: startMessage.id,
@@ -1176,6 +1250,7 @@ extension ChatRoomViewModel
     private func handleAddedMessages(_ messages: [Message], withInsertion insert: Bool = false) async
     {
         guard !isChatDeleted, !messages.isEmpty else {return}
+        print("[DIAG] handleAdded: batch=\(messages.count)")
         
         let sortedMessages = messages.sorted(by: { $0.timestamp < $1.timestamp } )
         var newMessages = [Message]()
@@ -1225,6 +1300,7 @@ extension ChatRoomViewModel
         if newMessages.count == 1 {
             datasourceUpdateType.send(DatasourceRowAnimation.none)
         } else if newMessages.count > 1 {
+            print("[DIAG] handleAdded added=\(newMessages.count) to clusters (updated=\(updatedMessages.count) realm-only)")
             datasourceUpdateType.send(insert ? DatasourceRowAnimation.top : DatasourceRowAnimation.bottom)
         }
     }
@@ -1583,6 +1659,7 @@ extension ChatRoomViewModel
         guard let strategy = getStrategyForAdditionalMessagesFetch(direction: direction) else {return .noMoreMessagesToPaginate}
         
         let newMessages = try await fetchConversationMessages(using: strategy)
+        print("[DIAG] remote pag \(direction == .ascending ? "ASC" : "DESC"): got=\(newMessages.count)")
         guard !newMessages.isEmpty else { return .noMoreMessagesToPaginate }
         
         await fetchMessagesMetadata(Set(newMessages))

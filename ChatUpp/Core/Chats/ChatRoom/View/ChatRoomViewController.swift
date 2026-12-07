@@ -64,7 +64,7 @@ final class ChatRoomViewController: UIViewController
     private lazy var alertPresenter: AlertPresenter = .init()
 
     private var isKeyboardHidden: Bool = true
-    private var didFinishInitialScrollToUnseenIndexPathIfAny: Bool = true
+    private var didFinishInitialScrollToUnseenIndexPathIfAny: Bool = false
     private var paginateOldMessagesOnInitialChatOpen: Bool = true
     /// set while the animated scroll-to-newest flight is running, so its
     /// completion (`scrollViewDidEndScrollingAnimation`) can re-land the view
@@ -2223,9 +2223,11 @@ extension ChatRoomViewController: UITableViewDelegate
         if let globalIndex = globalIndex(for: indexPath,
                                          in: groupedClusterItems)
         {
-            /// should be checked based upon the messages total count in chat model (which is missing),
-            /// and i dont have time to implemnte it
-            let shouldPaginateAnyway: Bool = viewModel.messageClusterRepository.messageClusters.count < 6
+            /// terminate on the loaded messages total count, not on the
+            /// cluster count: pages of same-day messages land in existing
+            /// clusters, so a cluster-count bound never triggers and the
+            /// prefill loops until the whole local store is exhausted
+            let shouldPaginateAnyway: Bool = viewModel.currentTotalMessagesCount < ObjectsPaginationLimit.localMessages * 3
             && paginateOldMessagesOnInitialChatOpen
              
             /// ascending order: index 0 is the OLDEST, the last index is the NEWEST.
@@ -2233,10 +2235,12 @@ extension ChatRoomViewController: UITableViewDelegate
             /// page is always requested before its edge cell becomes visible.
             if globalIndex >= totalItems - 6 && !viewModel.isLastMessageFromClusterTheMostRecentInChat
             {
+                print("[DIAG] willDisplay trigger ASC: idx=\(globalIndex)/\(totalItems), clusters=\(viewModel.messageClusterRepository.messageClusters.count)")
                 paginateIfNeeded(ascending: true)
                 return
             } else if (globalIndex <= 6) || shouldPaginateAnyway
             {
+                print("[DIAG] willDisplay trigger DESC: idx=\(globalIndex)/\(totalItems), clusters=\(viewModel.messageClusterRepository.messageClusters.count), anyway=\(shouldPaginateAnyway)")
                 paginateIfNeeded(ascending: false)
                 return
             }
