@@ -39,22 +39,40 @@ final class SKPhotoBrowserManager
                                      initialPageIndex: initialIndex)
         browser.delegate = self
         
-        setToolbarAppearanceClear(for: browser) // ios 26 adds background to toolbar 🤷, set it to clear
+        configureToolbar(for: browser) // ios 26 adds background to toolbar 🤷, set it to clear
         
         viewController.present(browser,
                                animated: true)
     }
     
-    private func setToolbarAppearanceClear(for browser: SKPhotoBrowser)
+    private func configureToolbar(for browser: SKPhotoBrowser)
     {
-        if let toolbar = browser.view.subviews.first(where: { $0 is UIToolbar }) as? UIToolbar
+        guard let toolbar = browser.view.subviews.first(where: { $0 is UIToolbar }) as? UIToolbar
+        else { return }
+        
+        /// iOS 26.0/26.1 logs unsatisfiable constraints for system bar button
+        /// items (fixed in 26.2), so use a custom view for the share button.
+        if let items = toolbar.items,
+           let actionIndex = items.firstIndex(where: { $0.action != nil })
         {
-            let appearance = UIToolbarAppearance()
-            appearance.configureWithOpaqueBackground()
-            appearance.backgroundColor = .clear
-            toolbar.standardAppearance = appearance
-            toolbar.scrollEdgeAppearance = appearance
+            let shareButton = UIButton(type: .system)
+            shareButton.setImage(UIImage(systemName: "square.and.arrow.up"), for: .normal)
+            shareButton.tintColor = .white
+            shareButton.accessibilityLabel = "Share"
+            shareButton.addAction(UIAction { [weak browser] _ in
+                browser?.popupShare()
+            }, for: .touchUpInside)
+            
+            var updatedItems = items
+            updatedItems[actionIndex] = UIBarButtonItem(customView: shareButton)
+            toolbar.items = updatedItems
         }
+        
+        let appearance = UIToolbarAppearance()
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundColor = .clear
+        toolbar.standardAppearance = appearance
+        toolbar.scrollEdgeAppearance = appearance
     }
 }
 

@@ -13,7 +13,7 @@ final class ChatRoomInformationEditViewModel: SwiftUI.ObservableObject
     @Published private(set) var imageSampleRepository: ImageSampleRepository?
     
     @Published var groupTitle: String = ""
-    @Published var groupDescription: String = "English study group for beginners"
+    @Published var groupDescription: String = "Idea exploration space"
     
     var isGroupCreator: Bool
     {
