@@ -43,6 +43,7 @@ final class ChatRoomViewController: UIViewController
 
     private var pendingIndexPathForSeenStatusCheck: IndexPath?
     private var isNetworkPaginationRunning: Bool = false
+    private var isCatchingUpWithRecentMessage: Bool = false
     
     private var dragableCell: MessageCellDragable?
     private var draggingCellOriginalCenter: CGPoint = .zero
@@ -350,6 +351,14 @@ final class ChatRoomViewController: UIViewController
         executeAfter(seconds: 1.0) {
             self.didFinishInitialScrollToUnseenIndexPathIfAny = true
             self.paginateOldMessagesOnInitialChatOpen = false
+
+            /// the initial scroll may have landed away from the newest message
+            /// (e.g. on the unseen divider) - the badge reveal is user-scroll
+            /// gated in scrollViewDidScroll, so evaluate it once here after
+            /// the initial landing settles
+            if !self.isNewestCellFullyVisible {
+                self.toggleScrollBadgeButtonVisibility(shouldBeHidden: false)
+            }
         }
         
         if viewModel.authParticipantUnreadMessagesCount > 0
@@ -1422,7 +1431,7 @@ extension ChatRoomViewController
 
     @objc func scrollToBottomBtnWasTapped()
     {
-        scrollToNewestMessage(animated: true)
+        catchUpAndScrollToNewestMessage()
     }
     
     @objc func editMessageBtnWasTapped() {
@@ -2379,14 +2388,17 @@ extension ChatRoomViewController: UITableViewDelegate
         completion?()
     }
     
-    private func preformRemotePagination(ascending: Bool) async
+    @discardableResult
+    private func preformRemotePagination(ascending: Bool) async -> Bool
     {
+        var didPaginate = false
         do {
             let direction: PaginationDirection = ascending ?
                 .ascending : .descending
             switch try await viewModel.paginateRemoteMessages(direction: direction)
             {
             case .didPaginate:
+                didPaginate = true
                 await MainActor.run
                 {
                     /// Remote pagination landing: port of the pre-inversion
@@ -2467,6 +2479,93 @@ extension ChatRoomViewController: UITableViewDelegate
             /// otherwise the guard would stay latched and remote pagination
             /// would never be attempted again
             self.isNetworkPaginationRunning = false
+        }
+
+        return didPaginate
+    }
+
+    /// "Jump to newest" fast path for the scroll-to-bottom button: while the
+    /// table hasn't caught up with the chat's recent message yet (e.g. a
+    /// large unseen block that streams in page by page as the user scrolls),
+    /// the button must not just fly to the bottom of the currently loaded
+    /// block - it first paginates the remaining messages in (locally when
+    /// possible, remotely otherwise) and only then flies to the newest row.
+    private func catchUpAndScrollToNewestMessage()
+    {
+        guard didFinishInitialScrollToUnseenIndexPathIfAny else
+        {
+            scrollToNewestMessage(animated: true)
+            return
+        }
+
+        guard !isCatchingUpWithRecentMessage,
+              !viewModel.isLastMessageFromClusterTheMostRecentInChat
+        else {
+            scrollToNewestMessage(animated: true)
+            return
+        }
+
+        isCatchingUpWithRecentMessage = true
+        rootView.setScrollBadgeLoading(true)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.isCatchingUpWithRecentMessage = false
+                self.rootView.setScrollBadgeLoading(false)
+            }
+
+            /// hard bound (40 pages * ~50 messages): the caught-up check can
+            /// never stop the loop if `recentMessageID` keeps moving while
+            /// new messages arrive during the fetch, so the page count must
+            var pagesFetched = 0
+            while !self.viewModel.isLastMessageFromClusterTheMostRecentInChat,
+                  pagesFetched < 40
+            {
+                /// local first: the remaining messages may already be in the db
+                self.viewModel.isLocalPaginationActive = true
+                if self.viewModel.paginateAdditionalLocalMessages(ascending: true)
+                {
+                    self.applyPaginationChanges(didPrependMessages: false)
+                    self.viewModel.isLocalPaginationActive = false
+
+                    if let startMessage = self.viewModel.lastPaginatedMessage
+                    {
+                        self.viewModel.messageListenerService?.addListenerToExistingMessages(
+                            startAtMesssage: startMessage,
+                            ascending: false,
+                            limit: ObjectsPaginationLimit.localMessages)
+                    }
+
+                    pagesFetched += 1
+                    /// let the runloop breathe between synchronous applies so
+                    /// the appended rows actually render while catching up
+                    try? await Task.sleep(for: .milliseconds(50))
+                    continue
+                }
+                self.viewModel.isLocalPaginationActive = false
+
+                if self.isNetworkPaginationRunning
+                {
+                    /// a scroll-driven fetch is in flight - wait it out
+                    try? await Task.sleep(for: .milliseconds(100))
+                    continue
+                }
+
+                self.isNetworkPaginationRunning = true
+                let didPaginate = await self.preformRemotePagination(ascending: true)
+                if !didPaginate { break }
+                pagesFetched += 1
+            }
+
+            /// the last snapshot apply finishes asynchronously (it resets
+            /// `isNetworkPaginationRunning` in its completion) - the newest
+            /// row must already be in the table before the flight starts
+            while self.isNetworkPaginationRunning
+            {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+
+            self.scrollToNewestMessage(animated: true)
         }
     }
 }

@@ -30,6 +30,16 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
     private(set) var participant         : User?
     private(set) var authUser            : AuthenticatedUserData = (try! AuthenticationManager.shared.getAuthenticatedUser())
     private(set) var lastPaginatedMessage: Message?
+
+    /// ascending pagination frontier: the newest message loaded contiguously
+    /// by the ascending pagination chains (local and remote). Live listener
+    /// arrivals can land ABOVE the frontier while pages are still in flight,
+    /// so the next page must anchor at the frontier - anchoring at
+    /// `clusters.last` would skip the whole still-unloaded range below the
+    /// arrival. `nil` means the chain is complete and pages can anchor at
+    /// `clusters.last` again.
+    private var localAscendingFrontier: Message?
+    private var remoteAscendingFrontier: Message?
     private var cancellables             = Set<AnyCancellable>()
     
     @Published private(set) var unseenMessagesCount: Int
@@ -953,6 +963,24 @@ extension ChatRoomViewModel
             /// `paginatedMessages` is ascending, so anchor the follow-up listener
             /// at the far end of the page in the fetch direction.
             self.lastPaginatedMessage = ascending ? paginatedMessages.last : paginatedMessages.first
+
+            if ascending
+            {
+                /// advance both ascending frontiers to the page's newest
+                /// message (the remote chain re-anchors at the contiguous
+                /// frontier too, so it never refetches past the local chain)
+                localAscendingFrontier = paginatedMessages.last
+                remoteAscendingFrontier = paginatedMessages.last
+
+                if paginatedMessages.last?.id == conversation?.recentMessageID
+                {
+                    /// caught up with the chat's recent message: both chains
+                    /// are contiguous again, future pages anchor at
+                    /// `clusters.last` again
+                    localAscendingFrontier = nil
+                    remoteAscendingFrontier = nil
+                }
+            }
             self.validateMessagesForDeletion(paginatedMessages)
             return true
         }
@@ -965,8 +993,12 @@ extension ChatRoomViewModel
         
         if ascending
         {
-            /// catch-up / newer messages: anchor at the newest loaded message
-            guard let startMessage = messageClusterRepository.messageClusters.last?.items.last?.message
+            /// catch-up / newer messages: anchor at the ascending frontier
+            /// (the newest contiguously loaded message) - a live arrival in
+            /// `clusters.last` must not make the chain skip the still
+            /// unloaded range below it
+            guard let startMessage = localAscendingFrontier
+                ?? messageClusterRepository.messageClusters.last?.items.last?.message
             else {return [] }
             
             let messages = conversation.getMessages(startingFrom: startMessage.id,
@@ -1654,7 +1686,24 @@ extension ChatRoomViewModel
         guard let strategy = getStrategyForAdditionalMessagesFetch(direction: direction) else {return .noMoreMessagesToPaginate}
         
         let newMessages = try await fetchConversationMessages(using: strategy)
-        guard !newMessages.isEmpty else { return .noMoreMessagesToPaginate }
+        guard !newMessages.isEmpty else
+        {
+            /// nothing newer exists remotely: the ascending chain is complete
+            if direction == .ascending { remoteAscendingFrontier = nil }
+            return .noMoreMessagesToPaginate
+        }
+
+        if direction == .ascending
+        {
+            /// advance the remote ascending frontier to the page's newest
+            /// message; live listener arrivals above it are delivered by the
+            /// upcoming listener, not by pagination
+            remoteAscendingFrontier = newMessages.last
+            if newMessages.last?.id == conversation?.recentMessageID
+            {
+                remoteAscendingFrontier = nil
+            }
+        }
         
         await fetchMessagesMetadata(Set(newMessages))
         await isPaginationInactiveStream.first(where: { true })

@@ -17,7 +17,7 @@ final class ConversationMessageListenerService
     private var cancellables: Set<AnyCancellable> = []
 
     deinit {
-        deinitDescription(for: Self.self)
+//        deinitDescription(for: Self.self)
     }
     
     @Published var updatedMessages: [DatabaseChangedObject<Message>] = []

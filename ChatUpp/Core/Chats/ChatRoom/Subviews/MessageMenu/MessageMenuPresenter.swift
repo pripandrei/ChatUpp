@@ -118,7 +118,7 @@ final class MessageMenuPresenter: NSObject
         {
             NotificationCenter.default.removeObserver(observer)
         }
-        deinitDescription(for: Self.self)
+//        deinitDescription(for: Self.self)
     }
 
     init(rootView: ChatRoomRootView,

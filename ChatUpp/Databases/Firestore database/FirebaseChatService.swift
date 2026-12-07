@@ -660,8 +660,15 @@ extension FirebaseChatService
         var query: Query = chatDocument(documentPath: chatID)
             .collection(FirestoreCollection.messages.rawValue)
             .order(by: Message.CodingKeys.timestamp.rawValue, descending: false)
-        
-        query = document.exists ? query.start(afterDocument: document) : query.start(after: [timestamp])
+            /// tie-breaker: a timestamp-only cursor would skip every message
+            /// sharing the cursor message's timestamp as a block
+            .order(by: FieldPath.documentID(), descending: false)
+
+        query = document.exists
+            ? query.start(after: [timestamp, document.documentID])
+            /// the cursor document no longer exists remotely: fall back to its
+            /// timestamp alone (the whole same-timestamp group is delivered)
+            : query.start(after: [timestamp])
         
         return query
 //            .order(by: Message.CodingKeys.timestamp.rawValue, descending: false)
@@ -766,7 +773,13 @@ extension FirebaseChatService
         else if fetchDirection == .descending {
             query = query.order(by: Message.CodingKeys.timestamp.rawValue, descending: true) // descending order
         }
-        
+        /// tie-breaker: document cursors position at the order-by FIELD
+        /// VALUES, so a timestamp-only cursor included/excluded EVERY document
+        /// sharing the anchor's timestamp as a block - messages sent in a
+        /// rapid burst were silently dropped by pagination. Ordering by
+        /// `__name__` makes the cursor exact per document.
+        query = query.order(by: FieldPath.documentID(), descending: fetchDirection == .descending)
+
         // if message is nil, it means that DB has only unseen messages
         // and we should just fetch them starting from first one
         if let messageID = messageID
@@ -775,9 +788,17 @@ extension FirebaseChatService
                 .collection(FirestoreCollection.messages.rawValue)
                 .document(messageID)
                 .getDocument()
-            
+
             if document.exists {
-                query = inclusive ? query.start(atDocument: document) : query.start(afterDocument: document)
+                /// inclusive cursors use the timestamp value alone, so the
+                /// whole same-timestamp group around the anchor is fetched;
+                /// exclusive cursors use the (timestamp, documentID) pair to
+                /// position exactly after/before the anchor document
+                let timestamp = (document.data()?[Message.CodingKeys.timestamp.rawValue] as? Timestamp)
+                    ?? Timestamp(date: Date())
+                query = inclusive
+                    ? query.start(at: [timestamp])
+                    : query.start(after: [timestamp, document.documentID])
             } else {
                 return []
             }
@@ -803,7 +824,13 @@ extension FirebaseChatService
         else if fetchDirection == .descending {
             query = query.order(by: Message.CodingKeys.timestamp.rawValue, descending: true)
         }
-        
+        /// tie-breaker: document cursors position at the order-by FIELD
+        /// VALUES, so a timestamp-only cursor included/excluded EVERY document
+        /// sharing the anchor's timestamp as a block - messages sent in a
+        /// rapid burst were silently dropped by pagination. Ordering by
+        /// `__name__` makes the cursor exact per document.
+        query = query.order(by: FieldPath.documentID(), descending: fetchDirection == .descending)
+
         // Handle starting message
         if let messageID = messageID
         {
@@ -811,14 +838,22 @@ extension FirebaseChatService
                 .collection(FirestoreCollection.messages.rawValue)
                 .document(messageID)
                 .getDocument()
-            
+
             if document.exists {
-                query = inclusive ? query.start(atDocument: document) : query.start(afterDocument: document)
+                /// inclusive cursors use the timestamp value alone (the whole
+                /// same-timestamp group around the anchor is fetched);
+                /// exclusive cursors use the (timestamp, documentID) pair to
+                /// position exactly after the anchor document
+                let timestamp = (document.data()?[Message.CodingKeys.timestamp.rawValue] as? Timestamp)
+                    ?? Timestamp(date: Date())
+                query = inclusive
+                    ? query.start(at: [timestamp])
+                    : query.start(after: [timestamp, document.documentID])
             } else {
                 return []
             }
         }
-        
+
         // Handle ending message
         if let endMessageID = endMessageID
         {
@@ -826,9 +861,15 @@ extension FirebaseChatService
                 .collection(FirestoreCollection.messages.rawValue)
                 .document(endMessageID)
                 .getDocument()
-            
+
             if endDocument.exists {
-                query = inclusive ? query.end(atDocument: endDocument) : query.end(beforeDocument: endDocument)
+                let endTimestamp = (endDocument.data()?[Message.CodingKeys.timestamp.rawValue] as? Timestamp)
+                    ?? Timestamp(date: Date())
+                /// an exclusive end may still pull in the boundary message's
+                /// same-timestamp neighbours - callers deduplicate on add
+                query = inclusive
+                    ? query.end(at: [endTimestamp])
+                    : query.end(before: [endTimestamp, endDocument.documentID])
             } else {
                 return []
             }

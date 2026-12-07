@@ -24,7 +24,7 @@ final class MessageMenuBuilder
 
     deinit
     {
-        deinitDescription(for: Self.self)
+//        deinitDescription(for: Self.self)
     }
 
     init(viewModel: ChatRoomViewModel!,

@@ -290,6 +290,52 @@ final class ChatRoomRootView: UIView
         return scrollToBottomBtn
     }()
     
+    private lazy var scrollBadgeLoadingIndicator: UIActivityIndicatorView = {
+        let spinner = UIActivityIndicatorView(style: .medium)
+        spinner.hidesWhenStopped = true
+        spinner.color = .systemGray
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        return spinner
+    }()
+
+    private var scrollBadgeArrowImage: UIImage?
+
+    /// swaps the scroll-to-bottom chevron for a loading spinner while the
+    /// "jump to newest" catch-up fetch is running (animated both ways)
+    func setScrollBadgeLoading(_ isLoading: Bool)
+    {
+        let button = scrollBadgeButton
+
+        if scrollBadgeLoadingIndicator.superview == nil
+        {
+            button.addSubview(scrollBadgeLoadingIndicator)
+            NSLayoutConstraint.activate([
+                scrollBadgeLoadingIndicator.centerXAnchor.constraint(equalTo: button.centerXAnchor),
+                scrollBadgeLoadingIndicator.centerYAnchor.constraint(equalTo: button.centerYAnchor)
+            ])
+        }
+
+        if isLoading
+        {
+            scrollBadgeLoadingIndicator.startAnimating()
+        } else {
+            scrollBadgeLoadingIndicator.stopAnimating()
+        }
+
+        UIView.transition(with: button,
+                          duration: 0.25,
+                          options: [.transitionCrossDissolve])
+        {
+            if isLoading
+            {
+                self.scrollBadgeArrowImage = button.configuration?.image
+                button.configuration?.image = nil
+            } else {
+                button.configuration?.image = self.scrollBadgeArrowImage
+            }
+        }
+    }
+
     private(set) lazy var joinChatRoomButton: UIButton = {
         let joinButton = UIButton()
         joinButton.configuration                             = .plain()
