@@ -72,15 +72,27 @@ actor MessageSeenSyncService
         guard limit > 0 else {return}
         Task
         {
-            do {
-                try await FirebaseChatService
-                    .shared
-                    .updateMessagesSeenStatus(startFromMessageID: startMessageID,
-                                              seenByUser: seenByUser,
-                                              chatID: chatID,
-                                              limit: limit)
-            } catch {
-                print("Could not update messages seen status in firebase: ", error)
+            /// the local db is already marked as seen at this point, so a
+            /// failed remote write would never be retried by any future
+            /// local sync (they all report "nothing to update") - retry a
+            /// few times before giving up, same as the unseen counter does
+            for attempt in 0..<3
+            {
+                do {
+                    try await FirebaseChatService
+                        .shared
+                        .updateMessagesSeenStatus(startFromMessageID: startMessageID,
+                                                  seenByUser: seenByUser,
+                                                  chatID: chatID,
+                                                  limit: limit)
+                    return
+                } catch {
+                    guard attempt < 2 else {
+                        print("Could not update messages seen status in firebase: ", error)
+                        return
+                    }
+                    try? await Task.sleep(for: .seconds(Double(1 << attempt)))
+                }
             }
         }
     }
