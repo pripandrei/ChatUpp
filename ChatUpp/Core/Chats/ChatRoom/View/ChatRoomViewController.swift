@@ -2235,12 +2235,10 @@ extension ChatRoomViewController: UITableViewDelegate
             /// page is always requested before its edge cell becomes visible.
             if globalIndex >= totalItems - 6 && !viewModel.isLastMessageFromClusterTheMostRecentInChat
             {
-                print("[DIAG] willDisplay trigger ASC: idx=\(globalIndex)/\(totalItems), clusters=\(viewModel.messageClusterRepository.messageClusters.count)")
                 paginateIfNeeded(ascending: true)
                 return
             } else if (globalIndex <= 6) || shouldPaginateAnyway
             {
-                print("[DIAG] willDisplay trigger DESC: idx=\(globalIndex)/\(totalItems), clusters=\(viewModel.messageClusterRepository.messageClusters.count), anyway=\(shouldPaginateAnyway)")
                 paginateIfNeeded(ascending: false)
                 return
             }

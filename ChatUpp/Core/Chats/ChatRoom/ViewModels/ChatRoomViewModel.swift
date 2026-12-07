@@ -883,14 +883,12 @@ extension ChatRoomViewModel
         defer { conversationInitializationStatus = .finished }
         
         var messages = prepareMessagesForConversationInitialization()
-        print("[DIAG] init local load: prepared=\(messages.count), realmTotal=\(conversation?.conversationMessages.count ?? -1), localUnseen=\(realmService?.getUnreadMessagesCountFromRealm() ?? -1), remoteUnseen=\(authParticipantUnreadMessagesCount), fetchNew=\(shouldFetchNewMessages), displayLast=\(shouldDisplayLastMessage)")
         guard !messages.isEmpty else {return}
         
         if !shouldDisplayLastMessage {
             messages.removeLast()
         }
         messageClusterRepository.addMessages(messages)
-        print("[DIAG] clusters after init: \(messageClusterRepository.messageClusters.reduce(0) { $0 + $1.items.count })")
         validateMessagesForDeletion(messages)
         updateChatOpenStatusIfNeeded()
         
@@ -951,7 +949,6 @@ extension ChatRoomViewModel
         
         if !paginatedMessages.isEmpty
         {
-            print("[DIAG] local pag \(ascending ? "ASC" : "DESC"): got=\(paginatedMessages.count), clusters now=\(messageClusterRepository.messageClusters.reduce(0) { $0 + $1.items.count })")
             messageClusterRepository.addMessages(paginatedMessages)
             /// `paginatedMessages` is ascending, so anchor the follow-up listener
             /// at the far end of the page in the fetch direction.
@@ -1250,7 +1247,6 @@ extension ChatRoomViewModel
     private func handleAddedMessages(_ messages: [Message], withInsertion insert: Bool = false) async
     {
         guard !isChatDeleted, !messages.isEmpty else {return}
-        print("[DIAG] handleAdded: batch=\(messages.count)")
         
         let sortedMessages = messages.sorted(by: { $0.timestamp < $1.timestamp } )
         var newMessages = [Message]()
@@ -1300,7 +1296,6 @@ extension ChatRoomViewModel
         if newMessages.count == 1 {
             datasourceUpdateType.send(DatasourceRowAnimation.none)
         } else if newMessages.count > 1 {
-            print("[DIAG] handleAdded added=\(newMessages.count) to clusters (updated=\(updatedMessages.count) realm-only)")
             datasourceUpdateType.send(insert ? DatasourceRowAnimation.top : DatasourceRowAnimation.bottom)
         }
     }
@@ -1659,7 +1654,6 @@ extension ChatRoomViewModel
         guard let strategy = getStrategyForAdditionalMessagesFetch(direction: direction) else {return .noMoreMessagesToPaginate}
         
         let newMessages = try await fetchConversationMessages(using: strategy)
-        print("[DIAG] remote pag \(direction == .ascending ? "ASC" : "DESC"): got=\(newMessages.count)")
         guard !newMessages.isEmpty else { return .noMoreMessagesToPaginate }
         
         await fetchMessagesMetadata(Set(newMessages))
