@@ -60,9 +60,7 @@ struct MessageNotificationBannerView: View
             height: 60,
             alignment: .leading)
         .padding(.all, 10)
-        .background(Color(ColorScheme.navigationBarBackgroundColor))
-        .clipShape(RoundedRectangle(cornerRadius: 15))
-        .shadow(color: .black, radius: 1, x: 0, y: 0)
+        .modifier(MessageBannerBackground())
         .offset(y: dragOffset)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -89,6 +87,25 @@ struct MessageNotificationBannerView: View
                     }
                 }
         )
+    }
+}
+
+private struct MessageBannerBackground: ViewModifier
+{
+    func body(content: Content) -> some View
+    {
+        if #available(iOS 26.0, *)
+        {
+            content
+                .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        }
+        else
+        {
+            content
+                .background(Color(ColorScheme.navigationBarBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: 20))
+                .shadow(color: .black, radius: 1, x: 0, y: 0)
+        }
     }
 }
 

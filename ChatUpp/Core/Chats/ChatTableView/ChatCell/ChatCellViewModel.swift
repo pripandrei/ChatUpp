@@ -683,7 +683,7 @@ extension ChatCellViewModel
             let name = chat.isGroup ? chat.name : chatUser?.name
             guard let message = recentMessage,
                   let name else { return }
-            let avatarData = retrieveChatAvatarFromCache()
+            let avatarData = await retrieveBannerAvatarData()
             
             let imageData: Data?
             if let imagePath = self.recentMessageImageThumbnailPath {
@@ -699,8 +699,30 @@ extension ChatCellViewModel
                                                contentThumbnail: imageData
             )
              
-            MessageBannerPresenter.shared.presentBanner(usingBannerData: bannerData)
+             MessageBannerPresenter.shared.presentBanner(usingBannerData: bannerData)
         }
+    }
+
+    /// banner avatar: cached chat thumbnail first, then the cached original
+    /// image (e.g. downloaded by group info screen), then storage
+    @MainActor
+    private func retrieveBannerAvatarData() async -> Data?
+    {
+        guard let thumbnailPath = profileImageThumbnailPath else { return nil }
+
+        if let cachedThumbnail = CacheManager.shared.retrieveData(from: thumbnailPath) {
+            return cachedThumbnail
+        }
+
+        let originalPath = chat.isGroup ? chat.thumbnailURL : chatUser?.photoUrl
+        if let originalPath,
+           let cachedOriginal = CacheManager.shared.retrieveData(from: originalPath) {
+            return cachedOriginal
+        }
+
+        guard let imageData = try? await fetchImageData() else { return nil }
+        CacheManager.shared.saveData(imageData, toPath: thumbnailPath)
+        return imageData
     }
 }
 
