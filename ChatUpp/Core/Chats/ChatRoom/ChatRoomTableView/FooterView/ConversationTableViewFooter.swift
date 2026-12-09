@@ -14,6 +14,12 @@ import UIKit
 final class SectionDateHeaderView: UITableViewHeaderFooterView
 {
     private var dateLabel: DateFooterLabel!
+    /// true while the pill is fading in as part of a message insertion:
+    /// external visibility reconciles (`willDisplayHeaderView`,
+    /// `toggleSectionHeaderVisibility`) must not override the fade -
+    /// they run during the insertion animation's layout passes and
+    /// would snap the pill straight to its resting alpha
+    private var isInsertionFadeInProgress = false
     
     override init(reuseIdentifier: String?) {
         super.init(reuseIdentifier: reuseIdentifier)
@@ -32,6 +38,8 @@ final class SectionDateHeaderView: UITableViewHeaderFooterView
     /// to the header (see `toggleSectionHeaderVisibility`).
     func setDatePillVisible(_ visible: Bool, animated: Bool)
     {
+        guard !isInsertionFadeInProgress else { return }
+
         if animated
         {
             /// an explicit UIView.animate animation is used here on purpose:
@@ -49,6 +57,52 @@ final class SectionDateHeaderView: UITableViewHeaderFooterView
         }
     }
     
+    /// starts the insertion fade-in: the pill goes fully transparent and
+    /// ignores visibility reconciles until the fade lands
+    func beginInsertionFadeIn()
+    {
+        isInsertionFadeInProgress = true
+        dateLabel.layer.removeAllAnimations()
+        dateLabel.alpha = 0
+    }
+
+    /// fades the pill from transparent to full opacity - the date
+    /// counterpart of the inserted cell's fade-in
+    func animateInsertionFadeIn(duration: TimeInterval = 0.3, delay: TimeInterval = 0)
+    {
+        guard isInsertionFadeInProgress else { return }
+        UIView.animate(withDuration: duration,
+                       delay: delay,
+                       options: [.beginFromCurrentState])
+        {
+            self.dateLabel.alpha = 1
+        } completion: { [weak self] _ in
+            guard let self,
+                  self.isInsertionFadeInProgress else { return }
+            self.isInsertionFadeInProgress = false
+            self.dateLabel.alpha = 1
+        }
+    }
+
+    /// ends a pending insertion fade at full opacity (the insertion
+    /// animation finished or was interrupted) - no-op once the fade
+    /// has landed or the view was reused for another section
+    func cancelInsertionFadeIn()
+    {
+        guard isInsertionFadeInProgress else { return }
+        isInsertionFadeInProgress = false
+        dateLabel.layer.removeAllAnimations()
+        dateLabel.alpha = 1
+    }
+
+    override func prepareForReuse()
+    {
+        super.prepareForReuse()
+        isInsertionFadeInProgress = false
+        dateLabel.layer.removeAllAnimations()
+        dateLabel.alpha = 1
+    }
+
     private func setupFooterSection() {
         self.backgroundConfiguration = .clear()
     }

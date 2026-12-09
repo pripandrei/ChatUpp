@@ -71,6 +71,19 @@ final class ChatRoomViewController: UIViewController
     /// completion (`scrollViewDidEndScrollingAnimation`) can re-land the view
     /// on the real bottom edge - see `settleScrollAtNewestMessage`.
     private var isScrollingToNewestMessage: Bool = false
+    /// fade-in-on-insertion: the newest inserted cell while an animated
+    /// scroll-to-newest flight is running; its opacity is restored when
+    /// the flight lands so a reused instance can't resurface invisible
+    private var fadingInsertedCell: UITableViewCell?
+    /// the date pill of a freshly inserted section, held transparent
+    /// alongside `fadingInsertedCell` until the flight lands
+    private weak var fadingInsertedHeaderView: SectionDateHeaderView?
+    /// true while a freshly inserted section's date pill must start
+    /// transparent - armed by the insertion paths and consumed by
+    /// `willDisplayHeaderView` for headers realized only after the
+    /// insertion (e.g. the very first message of a fresh chat, whose
+    /// header is realized during the entrance animation itself)
+    private var headerInsertionFadePending = false
     private var messageFlightDisplayLink  : CADisplayLink?
     private var messageFlightStartOffsetY : CGFloat = 0
     private var messageFlightTargetOffsetY: CGFloat = 0
@@ -963,7 +976,26 @@ extension ChatRoomViewController
         {
             /// the row materialized well below the viewport (an inset collapse
             /// or offset compensation is mid-flight) - no reveal to perform,
-            /// the animated scroll to it is the whole entrance
+            /// the animated scroll to it is the whole entrance; the cell
+            /// starts transparent and fades in as the flight brings it into
+            /// view (see `scrollToNewestMessage(animated:flightDuration:)`)
+            cell.alpha = 0
+            fadingInsertedCell = cell
+            /// a freshly added section's date pill starts transparent too
+            /// and fades in with the cell once the flight lands - the
+            /// header may not be realized yet while it sits below the
+            /// viewport, in which case it simply arrives with the flight
+            if isNewSectionAdded {
+                /// arm the pill fade: applied to the header if it is
+                /// already realized, otherwise consumed by
+                /// `willDisplayHeaderView` when UIKit realizes it
+                /// while the flight brings it into view
+                headerInsertionFadePending = true
+                if let headerView = tableView.headerView(forSection: tableView.numberOfSections - 1) as? SectionDateHeaderView {
+                    headerView.beginInsertionFadeIn()
+                    fadingInsertedHeaderView = headerView
+                }
+            }
             scheduleScrollToNewestFlight()
             return true
         }
@@ -981,6 +1013,9 @@ extension ChatRoomViewController
         let slideDistance = max(60, rootView.inputBarContainer.frame.minY - cellTopInView)
         
         cell.transform = CGAffineTransform(translationX: 0, y: slideDistance)
+        /// the inserted row fades in alongside the slide - starts fully
+        /// transparent and reaches full opacity as the entrance lands
+        cell.alpha = 0
 
         /// the date header of a freshly added section (new day / first message
         /// of the cluster) starts from its collapsed state and is brought back
@@ -988,14 +1023,24 @@ extension ChatRoomViewController
         /// enters together with the insert instead of running its own delayed
         /// pass afterwards
         var newSectionHeaderView: UITableViewHeaderFooterView?
-        if isNewSectionAdded,
-           let headerView = tableView.headerView(forSection: tableView.numberOfSections - 1) {
-            newSectionHeaderView = headerView
-            headerView.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
-            /// the idle-state hiding in `willDisplayHeaderView` hides the pill
-            /// before this entrance - the header enters visible together with
-            /// its section's first message (pinned arrival)
-            (headerView as? SectionDateHeaderView)?.setDatePillVisible(true, animated: false)
+        if isNewSectionAdded {
+            /// arm the pill fade even if the header is not realized yet:
+            /// on a fresh chat the very first header materializes only
+            /// during the entrance animation below, after this point -
+            /// `willDisplayHeaderView` then starts it transparent (and
+            /// this very animation, already running, carries its alpha
+            /// to 1 together with the cell)
+            headerInsertionFadePending = true
+
+            if let headerView = tableView.headerView(forSection: tableView.numberOfSections - 1) {
+                newSectionHeaderView = headerView
+                headerView.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
+                /// the pill fades in with the insert (starts transparent,
+                /// reaches full opacity as the entrance lands) - applied to
+                /// the pill content, never the header view itself (see
+                /// `SectionDateHeaderView.setDatePillVisible`)
+                (headerView as? SectionDateHeaderView)?.beginInsertionFadeIn()
+            }
         }
 
         UIView.animate(withDuration: 0.3,
@@ -1003,6 +1048,7 @@ extension ChatRoomViewController
                        options: [.beginFromCurrentState])
         {
             cell.transform = .identity
+            cell.alpha = 1
 
             /// while the conversation is bottom-anchored the flexible top
             /// content inset absorbs the inserted message(s) (gap shrink / push
@@ -1017,7 +1063,25 @@ extension ChatRoomViewController
                                               y: self.bottomOffsetY(for: tableView))
 
             newSectionHeaderView?.transform = .identity
+            /// fade the pill in alongside the cell, synced with its
+            /// 0.1s-delayed entrance (label alpha - see
+            /// `SectionDateHeaderView`)
+            (newSectionHeaderView as? SectionDateHeaderView)?.animateInsertionFadeIn(duration: 0.3, delay: 0.1)
         } completion: { _ in
+            /// the entrance has landed - disarm the late-realization
+            /// flag and clear the pill's insertion fade state so normal
+            /// visibility reconciles apply again
+            self.headerInsertionFadePending = false
+            (newSectionHeaderView as? SectionDateHeaderView)?.cancelInsertionFadeIn()
+            /// a header realized late (fresh chat) was started
+            /// transparent by `willDisplayHeaderView` and animated by
+            /// the entrance above, but its fade state still blocks
+            /// reconciles - clear it if it is not the tracked header
+            if let lastSectionHeader = tableView.headerView(forSection: tableView.numberOfSections - 1) as? SectionDateHeaderView,
+               lastSectionHeader !== newSectionHeaderView {
+                lastSectionHeader.cancelInsertionFadeIn()
+            }
+
             /// self-sizing rows can refine heights while the offset glides -
             /// re-land on the true bottom once the entrance settles
             self.settleScrollAtNewestMessage()
@@ -1185,6 +1249,7 @@ extension ChatRoomViewController
             tableView.setContentOffset(CGPoint(x: tableView.contentOffset.x,
                                                y: bottomOffsetY(for: tableView)),
                                        animated: true)
+            fadeInInsertedCellIfNeeded()
             return
         }
         
@@ -1240,10 +1305,38 @@ extension ChatRoomViewController
             messageFlightDisplayLink?.invalidate()
             messageFlightDisplayLink = nil
             isScrollingToNewestMessage = false
+            fadeInInsertedCellIfNeeded()
             settleScrollAtNewestMessage()
         }
     }
     
+    /// an inserted newest cell that started transparent (the flight path
+    /// in `animateNewestCellInsertion`) fades to full opacity over the
+    /// scroll flight, so it is fully visible once the flight lands
+    private func fadeInInsertedCellIfNeeded()
+    {
+        if let cell = fadingInsertedCell {
+            fadingInsertedCell = nil
+            UIView.animate(withDuration: 0.3) {
+                cell.alpha = 1
+            }
+        }
+
+        if let headerView = fadingInsertedHeaderView {
+            fadingInsertedHeaderView = nil
+            headerInsertionFadePending = false
+            headerView.animateInsertionFadeIn(duration: 0.3)
+        } else if headerInsertionFadePending {
+            /// the flight brought a late-realized header (fresh chat)
+            /// into view - start its fade now that it exists
+            headerInsertionFadePending = false
+            if let headerView = rootView.tableView.headerView(
+                forSection: rootView.tableView.numberOfSections - 1) as? SectionDateHeaderView {
+                headerView.animateInsertionFadeIn(duration: 0.3)
+            }
+        }
+    }
+
     /// lands precisely on the bottom edge after a direct (non animated)
     /// scroll: self-sizing rows resolve their REAL heights only once they are
     /// laid out at the bottom position, after which the content size changes
@@ -2198,6 +2291,23 @@ extension ChatRoomViewController: UITableViewDelegate
         let isOverlayPinnedHeader = tableView.rectForHeader(inSection: section).minY < viewportTopY - 0.5
         (view as? SectionDateHeaderView)?.setDatePillVisible(isScrollActive || !isOverlayPinnedHeader,
                                                              animated: false)
+
+        /// header realized late during a message insertion (e.g. the
+        /// first message of a fresh chat - no header existed when the
+        /// insertion armed the fade): start the pill transparent so it
+        /// fades in with the cell instead of popping in opaque. The fade
+        /// is also started right here: the header materializes during
+        /// the insertion animation's layout passes, after that
+        /// animation's block already ran, so the block cannot carry
+        /// this pill's alpha - without its own animation it would sit
+        /// transparent and then pop in when the entrance lands
+        if headerInsertionFadePending,
+           section == tableView.numberOfSections - 1,
+           let dateHeaderView = view as? SectionDateHeaderView {
+            dateHeaderView.beginInsertionFadeIn()
+            dateHeaderView.animateInsertionFadeIn(duration: 0.3)
+            fadingInsertedHeaderView = dateHeaderView
+        }
     }
     
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat
@@ -2263,6 +2373,12 @@ extension ChatRoomViewController: UITableViewDelegate
                    didEndDisplaying cell: UITableViewCell,
                    forRowAt indexPath: IndexPath)
     {
+        /// a cell that left the screen mid insertion-fade (scrolled away
+        /// before the flight landed) must not resurface invisible when
+        /// reused
+        cell.alpha = 1
+        if cell === fadingInsertedCell { fadingInsertedCell = nil }
+
         (cell as? StickerMessageCell)?.setVisible(false)
     }
     
@@ -2754,8 +2870,10 @@ extension ChatRoomViewController: UIScrollViewDelegate
         restorePressedCell()
 
         /// the user took over the animated scroll flight - no automatic
-        /// landing correction should apply anymore
+        /// landing correction should apply anymore; a pending insertion
+        /// fade still completes so the new message doesn't stay invisible
         isScrollingToNewestMessage = false
+        fadeInInsertedCellIfNeeded()
         
         toggleSectionHeaderVisibility(isScrollActive: true)
     }
