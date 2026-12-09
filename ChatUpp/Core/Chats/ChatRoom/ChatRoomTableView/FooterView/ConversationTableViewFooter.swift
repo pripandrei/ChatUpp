@@ -63,7 +63,16 @@ final class SectionDateHeaderView: UITableViewHeaderFooterView
         dateLabel.centerYAnchor.constraint(equalTo: contentView.centerYAnchor).isActive = true
     }
     
-    func setDate(dateText: String) 
+    /// Offsets the pill itself, never the header view: the table's header
+    /// layout pass resets the header view's transform (like its alpha, see
+    /// `setDatePillVisible`) on every pass, so gliding the header view
+    /// snaps the pill to its resting spot - see FootNote.swift [30]
+    func setDateLabelVerticalOffset(_ offset: CGFloat)
+    {
+        dateLabel.transform = CGAffineTransform(translationX: 0, y: offset)
+    }
+
+    func setDate(dateText: String)
     {
         dateLabel.text = dateText
     }
