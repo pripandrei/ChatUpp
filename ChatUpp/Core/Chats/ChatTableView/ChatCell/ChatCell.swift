@@ -54,8 +54,7 @@ class ChatCell: UITableViewCell
     override func layoutSubviews()
     {
         super.layoutSubviews()
-        profileImage.layer.cornerRadius = profileImage.bounds.width / 2
-        profileImage.skeletonCornerRadius = Float(profileImage.bounds.width / 2)
+        updateProfileImageCornerRadius()
         onlineStatusCircleView.layer.cornerRadius = onlineStatusCircleView.bounds.width / 2
         onlineStatusBorderView.layer.cornerRadius = onlineStatusBorderView.bounds.width / 2
         
@@ -257,6 +256,7 @@ class ChatCell: UITableViewCell
                 if let image = imageData {
                     self.profileImage.image = UIImage(data: image)
                     SkeletonAnimationAppearance.stopSkeletonAnimation(for: self.profileImage)
+                    self.updateProfileImageCornerRadius()
                 } else {
                     self.setImage()
                 }
@@ -320,6 +320,21 @@ class ChatCell: UITableViewCell
     }
     
     //MARK: - Image setup
+
+    /// Avatar is fixed-size (63.2pt for the 80pt chat row), so its circular
+    /// radius is constant. Re-asserted before starting and after stopping the
+    /// avatar skeleton: SkeletonView saves layer.cornerRadius when the
+    /// skeleton starts and restores that value when it hides, which is 0 if
+    /// the skeleton started before the first layout — rendering the image
+    /// square until the next layout pass. skeletonCornerRadius is the radius
+    /// SkeletonView draws its skeleton mask with (default 0 = square).
+    private func updateProfileImageCornerRadius()
+    {
+        let radius: CGFloat = profileImage.bounds.width > 0 ? profileImage.bounds.width / 2 : 31.6
+        profileImage.layer.cornerRadius = radius
+        profileImage.skeletonCornerRadius = Float(radius)
+        profileImage.clipsToBounds = true
+    }
     
     private func setImage()
     {
@@ -327,6 +342,7 @@ class ChatCell: UITableViewCell
         
         // Case 1: Non-group chat with no user
         guard chat.isGroup || cellViewModel.chatUser != nil else {
+            updateProfileImageCornerRadius()
             SkeletonAnimationAppearance.initiateSkeletonAnimation(for: profileImage)
             return
         }
@@ -337,6 +353,7 @@ class ChatCell: UITableViewCell
                 named: chat.isGroup ? "default_group_photo" : "default_profile_photo"
             )
             SkeletonAnimationAppearance.stopSkeletonAnimation(for: profileImage)
+            updateProfileImageCornerRadius()
             return
         }
         
@@ -344,7 +361,9 @@ class ChatCell: UITableViewCell
         if let imageData = cellViewModel.retrieveChatAvatarFromCache() {
             profileImage.image = UIImage(data: imageData)
             SkeletonAnimationAppearance.stopSkeletonAnimation(for: profileImage)
+            updateProfileImageCornerRadius()
         } else {
+            updateProfileImageCornerRadius()
             SkeletonAnimationAppearance.initiateSkeletonAnimation(for: profileImage)
         }
     }
@@ -506,14 +525,9 @@ extension ChatCell {
 //        profileImage.layer.cornerRadius = self.bounds.size.width * 0.09
         profileImage.clipsToBounds = true
         profileImage.isSkeletonable = true
-        // Pre-layout radius (80pt chat row * 0.79 height multiplier / 2):
-        // configure() can start the avatar skeleton before the first
-        // layoutSubviews, and SkeletonView saves/restores layer.cornerRadius
-        // around the skeleton and draws its mask with skeletonCornerRadius —
-        // both are still 0 at that point, rendering the avatar square.
-        // layoutSubviews keeps them in sync with the actual bounds.
-        profileImage.layer.cornerRadius = 31.6
-        profileImage.skeletonCornerRadius = 31.6
+        // Circular from init: configure() may start the avatar skeleton
+        // before the first layoutSubviews, when bounds are still .zero.
+        updateProfileImageCornerRadius()
         
         setProfileImageConstraints()
     }
@@ -527,7 +541,10 @@ extension ChatCell {
             profileImage.centerYAnchor.constraint(equalTo: self.centerYAnchor),
 //            profileImage.topAnchor.constraint(equalTo: self.topAnchor, constant: 7),
 //            profileImage.bottomAnchor.constraint(equalTo: self.bottomAnchor, constant:  -7),
-            profileImage.heightAnchor.constraint(equalTo: contentView.heightAnchor, multiplier: 0.79),
+            // Fixed size for the fixed 80pt chat row (was contentView height * 0.79):
+            // a bounds-derived size is .zero in early layout passes before the
+            // table is laid out, which also zeroed the corner radius.
+            profileImage.heightAnchor.constraint(equalToConstant: 63.2),
             profileImage.widthAnchor.constraint(equalTo: profileImage.heightAnchor)
         ])
     }
