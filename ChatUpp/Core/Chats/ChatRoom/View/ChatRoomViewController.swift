@@ -43,7 +43,13 @@ final class ChatRoomViewController: UIViewController
 
     private var pendingIndexPathForSeenStatusCheck: IndexPath?
     private var isNetworkPaginationRunning: Bool = false
+    private var isLocalPaginationRunning: Bool = false
+    private var lastDebugOffsetY: CGFloat?
     private var isCatchingUpWithRecentMessage: Bool = false
+    /// Latched on the user's first drag since open. Until then, layout-driven
+    /// `willDisplay` bursts (rows measured at both edges during batch applies
+    /// right after landing) must not masquerade as scroll-to-edge triggers.
+    private var didUserScrollSinceOpen: Bool = false
     
     private var dragableCell: MessageCellDragable?
     private var draggingCellOriginalCenter: CGPoint = .zero
@@ -241,6 +247,7 @@ final class ChatRoomViewController: UIViewController
             /// position (a divider near the end of a short conversation
             /// cannot be pinned to the top edge)
             let targetOffsetY = max(minOffsetY, min(rowTopOffsetY, bottomOffsetY(for: tableView)))
+            print("[DBG-JUMP] settleScroll pass=\(passes) target=\(targetOffsetY) offset=\(tableView.contentOffset.y) rowTop=\(rowTopOffsetY) contentH=\(tableView.contentSize.height) insetTop=\(tableView.contentInset.top)")
             if abs(targetOffsetY - tableView.contentOffset.y) <= 0.5 { break }
             
             tableView.setContentOffset(CGPoint(x: tableView.contentOffset.x,
@@ -340,6 +347,7 @@ final class ChatRoomViewController: UIViewController
         
         if let unseenIndexPath {
             self.scrollToCell(at: unseenIndexPath)
+            print("[DBG-JUMP] finalize landed at divider \(unseenIndexPath) offsetY=\(rootView.tableView.contentOffset.y) contentH=\(rootView.tableView.contentSize.height)")
         } else {
             /// no unseen messages: land on the newest message
             self.scrollToBottom(animated: false, delayed: false)
@@ -362,10 +370,13 @@ final class ChatRoomViewController: UIViewController
         /// change until it converges (see `isInitialHeightCascadeWindowActive`)
         isInitialHeightCascadeWindowActive = true
         executeAfter(seconds: 1.5) {
+            let sortedVisible = self.rootView.tableView.indexPathsForVisibleRows?.sorted()
+            print("[DBG-JUMP] t=1.5 visibleFirst=\(String(describing: sortedVisible?.first)) visibleLast=\(String(describing: sortedVisible?.last)) offsetY=\(self.rootView.tableView.contentOffset.y) contentH=\(self.rootView.tableView.contentSize.height) rows=\((self.rootView.tableView.numberOfSections > 0 ? self.rootView.tableView.numberOfRows(inSection: 0) : -1)) insetTop=\(self.rootView.tableView.contentInset.top) adjustedTop=\(self.rootView.tableView.adjustedContentInset.top)")
             self.isInitialHeightCascadeWindowActive = false
         }
         
         executeAfter(seconds: 1.0) {
+            print("[DBG-JUMP] t=1.0 offsetY=\(self.rootView.tableView.contentOffset.y) contentH=\(self.rootView.tableView.contentSize.height) rows=\((self.rootView.tableView.numberOfSections > 0 ? self.rootView.tableView.numberOfRows(inSection: 0) : -1)) visibleFirst=\(String(describing: self.rootView.tableView.indexPathsForVisibleRows?.sorted().first))")
             self.didFinishInitialScrollToUnseenIndexPathIfAny = true
             self.paginateOldMessagesOnInitialChatOpen = false
 
@@ -485,6 +496,7 @@ final class ChatRoomViewController: UIViewController
                 /// (see `handleMessagesRemoval`)
                 if updateType == .fade
                 {
+                    print("[DBG-JUMP] removal sink clustersItems=\(self.viewModel.messageClusterRepository.messageClusters.reduce(0) { $0 + $1.items.count }) offsetY=\(self.rootView.tableView.contentOffset.y) didFinish=\(self.didFinishInitialScrollToUnseenIndexPathIfAny)")
                     self.handleMessagesRemoval()
                     return
                 }
@@ -510,6 +522,7 @@ final class ChatRoomViewController: UIViewController
                 /// the user was anchored there
                 let wasAnchoredAtBottom = abs(self.bottomOffsetY(for: self.rootView.tableView)
                     - self.rootView.tableView.contentOffset.y) <= 40
+                print("[DBG-JUMP] datasource update in=\(updateType) wasAnchored=\(wasAnchoredAtBottom) didFinishInitial=\(self.didFinishInitialScrollToUnseenIndexPathIfAny) offsetY=\(self.rootView.tableView.contentOffset.y) bottomY=\(self.bottomOffsetY(for: self.rootView.tableView)) contentH=\(self.rootView.tableView.contentSize.height)")
 
                 if updateType == .bottom, !wasAnchoredAtBottom
                 {
@@ -518,6 +531,7 @@ final class ChatRoomViewController: UIViewController
                 let isUpdateAnimationNone = updateType == .none
 
                 self.dataSourceManager.configureSnapshot(animationType: updateType)
+                print("[DBG-JUMP] post-apply offsetY=\(self.rootView.tableView.contentOffset.y) contentH=\(self.rootView.tableView.contentSize.height) rows=\((self.rootView.tableView.numberOfSections > 0 ? self.rootView.tableView.numberOfRows(inSection: 0) : -1)) visibleFirst=\(String(describing: self.rootView.tableView.indexPathsForVisibleRows?.sorted().first)) visibleLast=\(String(describing: self.rootView.tableView.indexPathsForVisibleRows?.sorted().last))")
 
                 /// the reveal / bottom flight is only for a user anchored at
                 /// the bottom: a receiver scrolled up - even slightly, with the
@@ -925,6 +939,7 @@ extension ChatRoomViewController
     @discardableResult
     private func handleNewMessageDisplay() -> Bool
     {
+        print("[DBG-JUMP] handleNewMessageDisplay newestVisible=\(isNewestIndexPathVisible()) visibleEmpty=\(rootView.tableView.indexPathsForVisibleRows?.isEmpty == true) didFinishInitial=\(didFinishInitialScrollToUnseenIndexPathIfAny) offsetY=\(rootView.tableView.contentOffset.y)")
         guard isNewestIndexPathVisible() || rootView.tableView.indexPathsForVisibleRows?.isEmpty == true else {
             return false
         }
@@ -1398,6 +1413,7 @@ extension ChatRoomViewController
             let systemTopInset = tableView.adjustedContentInset.top - tableView.contentInset.top
             let collapsedInset = -systemTopInset
 
+            print("[DBG-JUMP] skeletonTopInset collapsed=\(collapsedInset) current=\(tableView.contentInset.top) offsetY=\(tableView.contentOffset.y) contentH=\(tableView.contentSize.height)")
             if tableView.contentInset.top != collapsedInset
             {
                 tableView.contentInset.top = collapsedInset
@@ -1420,6 +1436,7 @@ extension ChatRoomViewController
 
             if tableView.contentInset.top != flexibleInset
             {
+                print("[DBG-JUMP] updateTopInset \(tableView.contentInset.top) -> \(flexibleInset) contentH=\(contentHeight) offsetY=\(tableView.contentOffset.y)")
                 tableView.contentInset.top = flexibleInset
             }
     }
@@ -2425,12 +2442,19 @@ extension ChatRoomViewController: UITableViewDelegate
             /// ascending order: index 0 is the OLDEST, the last index is the NEWEST.
             /// Both thresholds sit 6 items away from the edge of the list, so the
             /// page is always requested before its edge cell becomes visible.
+            /// Suppressed until the user's first drag since open: batch-apply
+            /// layout passes display edge rows for measuring, which otherwise
+            /// fire both-direction triggers and jump the viewport on open.
+            guard didUserScrollSinceOpen else { return }
+
             if globalIndex >= totalItems - 6 && !viewModel.isAscendingPaginationComplete
             {
+                print("[DBG-JUMP] willDisplay trigger ASC global=\(globalIndex) total=\(totalItems) offsetY=\(rootView.tableView.contentOffset.y)")
                 paginateIfNeeded(ascending: true)
                 return
             } else if (globalIndex <= 6) || shouldPaginateAnyway
             {
+                print("[DBG-JUMP] willDisplay trigger DESC global=\(globalIndex) total=\(totalItems) shouldPaginateAnyway=\(shouldPaginateAnyway) offsetY=\(rootView.tableView.contentOffset.y)")
                 paginateIfNeeded(ascending: false)
                 return
             }
@@ -2492,8 +2516,17 @@ extension ChatRoomViewController: UITableViewDelegate
     private func paginateIfNeeded(ascending: Bool)
     {
         Task { @MainActor in
+            /// Single-flight guard (mirrors `isNetworkPaginationRunning`):
+            /// `willDisplay` spawns one task per edge cell, and concurrent
+            /// local pages race their snapshot applies + offset corrections,
+            /// drifting the viewport. Drop triggers while a chain is in
+            /// flight; the next edge display re-triggers if more is needed.
+            guard !self.isLocalPaginationRunning else { return }
+            self.isLocalPaginationRunning = true
+            defer { self.isLocalPaginationRunning = false }
+
             self.viewModel.isLocalPaginationActive = true
-            
+
             if await viewModel.paginateAdditionalLocalMessages(ascending: ascending)
             {
                 applyPaginationChanges(didPrependMessages: !ascending)
@@ -2506,6 +2539,19 @@ extension ChatRoomViewController: UITableViewDelegate
                         startAtMesssage: startMessage,
                         ascending: !ascending,
                         limit: ObjectsPaginationLimit.localMessages)
+                }
+
+                /// Chain stall: a page inserting rows above the viewport does
+                /// not re-fire `willDisplay` for the bottom cells that stayed
+                /// on screen, so a user parked at the bottom never triggers
+                /// the next chunk. Continue the chain while still at the
+                /// bottom (hopped async so the single-flight guard resets).
+                if ascending, !viewModel.isAscendingPaginationComplete,
+                   !isCatchingUpWithRecentMessage, isNewestIndexPathVisible()
+                {
+                    DispatchQueue.main.async {
+                        self.paginateIfNeeded(ascending: true)
+                    }
                 }
                 return
             }
@@ -2534,11 +2580,14 @@ extension ChatRoomViewController: UITableViewDelegate
     ///   and keeps the scroll momentum intact. A non animated apply must NOT
     ///   be used here: it re-builds the content synchronously like
     ///   `reloadData` does and stalls an ongoing scroll for a beat.
-    /// - for prepends the offset is shifted by the content size delta right
-    ///   after the apply (the batch update inserts the rows synchronously),
-    ///   i.e. exactly the height of the rows added above the visible area.
-    ///   On the inverted table UIKit kept the visible content anchored on
-    ///   its own; on a standard table the correction has to be done here.
+    /// - for prepends the offset is shifted by the anchor cell's rect delta
+    ///   right after the apply (the batch update inserts the rows
+    ///   synchronously), i.e. exactly the height of the rows added above the
+    ///   visible area. The content-size delta must NOT be used for this:
+    ///   pre-apply `contentSize` is built on estimated heights, which can
+    ///   collapse by thousands of points once rows measure for real, sending
+    ///   the correction wildly negative and clamping the viewport to the
+    ///   top (mirrors the remote path's anchor-cell correction).
     /// - See also FootNote.swift [16]: the 0-duration animation wrapper also
     ///   neutralizes UIKit's implicit "scroll to make the inserted cell
     ///   visible" behavior.
@@ -2549,17 +2598,34 @@ extension ChatRoomViewController: UITableViewDelegate
         let tableView = rootView.tableView
         let currentOffsetY = tableView.contentOffset.y
         let previousContentHeight = tableView.contentSize.height
-        
+        let anchorCell = tableView.indexPathsForVisibleRows?.min()
+            .flatMap { tableView.cellForRow(at: $0) }
+        let previousMinY = anchorCell.flatMap { cell -> CGFloat? in
+            guard let indexPath = tableView.indexPath(for: cell) else { return nil }
+            return tableView.rectForRow(at: indexPath).minY
+        }
+
         self.shouldIgnoreUnseenMessagesUpdate = true
-        
+
         UIView.animate(withDuration: 0.0)
         {
             self.dataSourceManager.configureSnapshot(animationType: .automatic)
         }
-        
+
         /// the batch update inserts the rows synchronously, so the offset can
-        /// be locked in the same tick, before the next frame is rendered
-        if didPrependMessages
+        /// be locked in the same tick, before the next frame is rendered.
+        /// Re-pin whenever an anchor exists, both directions: ascending
+        /// pages insert above the viewport when a middle chunk fills in,
+        /// and UIKit's implicit adjustment can lag a frame behind during
+        /// deceleration, flashing the inserted chunk.
+        if let anchorCell,
+           let previousMinY,
+           let newAnchorIndexPath = tableView.indexPath(for: anchorCell)
+        {
+            let newMinY = tableView.rectForRow(at: newAnchorIndexPath).minY
+            tableView.contentOffset.y = currentOffsetY + (newMinY - previousMinY)
+        }
+        else if didPrependMessages
         {
             tableView.contentOffset.y = currentOffsetY
                 + (tableView.contentSize.height - previousContentHeight)
@@ -2631,26 +2697,44 @@ extension ChatRoomViewController: UITableViewDelegate
                     {
                         self.shouldIgnoreUnseenMessagesUpdate = false
                         
-                        if direction == .descending
+                        /// Re-pin for BOTH directions: an ascending page can
+                        /// insert ABOVE the viewport (middle chunk filling
+                        /// in), and UIKit's implicit adjustment lags the
+                        /// batch commit by a frame during deceleration -
+                        /// flashing the inserted chunk for one frame.
+                        /// Absolute target from pre-captured values, so it
+                        /// is a no-op when UIKit already preserved position.
+                        if let anchorCell,
+                           let previousMinY,
+                           let newAnchorIndexPath = tableView.indexPath(for: anchorCell)
                         {
-                            if let anchorCell,
-                               let previousMinY,
-                               let newAnchorIndexPath = tableView.indexPath(for: anchorCell)
-                            {
-                                let newMinY = tableView.rectForRow(at: newAnchorIndexPath).minY
-                                tableView.contentOffset.y = currentOffsetY + (newMinY - previousMinY)
-                            }
-                            else
-                            {
-                                tableView.contentOffset.y = currentOffsetY
-                                    + (tableView.contentSize.height - previousContentHeight)
-                            }
+                            let newMinY = tableView.rectForRow(at: newAnchorIndexPath).minY
+                            tableView.contentOffset.y = currentOffsetY + (newMinY - previousMinY)
+                        }
+                        else if direction == .descending
+                        {
+                            tableView.contentOffset.y = currentOffsetY
+                                + (tableView.contentSize.height - previousContentHeight)
                         }
                         
                         self.updateTopContentInsetToAnchorContentAtBottom()
                         
                         CATransaction.commit()
                         self.isNetworkPaginationRunning = false
+
+                        /// Chain while parked at the bottom (see the local
+                        /// path in `paginateIfNeeded`): cells that stayed
+                        /// displayed across the insert never re-fire
+                        /// `willDisplay`, stalling the remaining chunks.
+                        if direction == .ascending,
+                           !self.viewModel.isAscendingPaginationComplete,
+                           !self.isCatchingUpWithRecentMessage,
+                           self.isNewestIndexPathVisible()
+                        {
+                            DispatchQueue.main.async {
+                                self.paginateIfNeeded(ascending: true)
+                            }
+                        }
                     }
                 }
             default:
@@ -2768,6 +2852,13 @@ extension ChatRoomViewController: UIScrollViewDelegate
 {
     func scrollViewDidScroll(_ scrollView: UIScrollView)
     {
+        let debugOffsetY = scrollView.contentOffset.y
+        if lastDebugOffsetY == nil || abs(debugOffsetY - lastDebugOffsetY!) > 1
+        {
+            lastDebugOffsetY = debugOffsetY
+            print("[DBG-JUMP] offsetY=\(debugOffsetY) cascade=\(isInitialHeightCascadeWindowActive) didFinish=\(didFinishInitialScrollToUnseenIndexPathIfAny) tracking=\(scrollView.isTracking) dragging=\(scrollView.isDragging) decel=\(scrollView.isDecelerating) flight=\(isScrollingToNewestMessage) contentH=\(scrollView.contentSize.height) insetTop=\(scrollView.contentInset.top) rows=\(rootView.tableView.numberOfSections > 0 ? rootView.tableView.numberOfRows(inSection: 0) : -1) visibleFirst=\(String(describing: rootView.tableView.indexPathsForVisibleRows?.sorted().first))")
+        }
+
         /// See FootNote.swift [13]
         if shouldIgnoreUnseenMessagesUpdate
         {
@@ -2856,6 +2947,8 @@ extension ChatRoomViewController: UIScrollViewDelegate
         /// restored the bubble (it used to stay pressed-in mid-sink while
         /// the table scrolled). No-op when no press is active.
         restorePressedCell()
+
+        didUserScrollSinceOpen = true
 
         /// the user took over the animated scroll flight - no automatic
         /// landing correction should apply anymore

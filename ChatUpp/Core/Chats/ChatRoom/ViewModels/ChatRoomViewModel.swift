@@ -931,14 +931,33 @@ extension ChatRoomViewModel
             messages.removeLast()
         }
         messageClusterRepository.addMessages(messages)
+        /// Seed both ascending frontiers at the newest contiguously loaded
+        /// message (end of the initial ascending slice). The gapped fetch
+        /// below appends the newest chunk at the bottom; without seeding,
+        /// later pages anchor at `clusters.last` (= recent) and the
+        /// unloaded middle chunk becomes unreachable this session.
+        if let lastInitialMessage = messages.last,
+           lastInitialMessage.id != conversation?.recentMessageID
+        {
+            localAscendingFrontier = lastInitialMessage
+            remoteAscendingFrontier = lastInitialMessage
+            print("[DBG-JUMP] seeded ascending frontiers id=\(lastInitialMessage.id)")
+        }
         validateMessagesForDeletion(messages)
         updateChatOpenStatusIfNeeded()
         
+        /// Capture the anchor id before the Task: Realm messages are
+        /// thread-confined and the unstructured Task runs off-main.
+        let gapAnchorID = messages.last?.id ?? ""
         Task {
-            let messages = await messageListenerService?.fetchGappedMessages() ?? []
-            if !messages.isEmpty {
-                /// gapped messages here are the newest ones, append them at the bottom
-                await handleAddedMessages(messages)
+            print("[DBG-JUMP] fetchGappedMessages start")
+            let gapMessages = gapAnchorID.isEmpty ? []
+                : await messageListenerService?.fetchGappedMessages(startingAfter: gapAnchorID) ?? []
+            print("[DBG-JUMP] fetchGappedMessages done count=\(gapMessages.count)")
+            if !gapMessages.isEmpty {
+                /// gapped messages continue the loaded slice upward from
+                /// its last message - they land directly below it
+                await handleAddedMessages(gapMessages)
             }
             await MainActor.run {
                 addListeners()
@@ -1001,23 +1020,24 @@ extension ChatRoomViewModel
             /// contain a gap (a later chunk saved while the middle was never
             /// fetched): `getMessages` then returns the first messages AFTER
             /// the gap, the frontier jumps it, and the missing chunk becomes
-            /// unreachable - in this session and on reopen. Verify against
-            /// the remote successor of the anchor before trusting the claim;
-            /// on mismatch refuse the page so remote pagination fills the
-            /// gap from the frontier instead.
+            /// unreachable - in this session and on reopen. Verify the WHOLE
+            /// page against the remote successors of the anchor before
+            /// trusting the claim (head-only verification passes when the
+            /// page tail jumps the gap); on mismatch refuse the page so
+            /// remote pagination fills the gap from the frontier instead.
             let anchorMessage = localAscendingFrontier
                 ?? messageClusterRepository.messageClusters.last?.items.last?.message
             if let anchorMessage,
                anchorMessage.id != lastMessage.id,
                let chatID = conversation?.id
             {
-                let remoteSuccessor = try? await FirebaseChatService.shared.fetchMessagesFromChat(
+                let remotePage = try? await FirebaseChatService.shared.fetchMessagesFromChat(
                     chatID: chatID,
                     startingFrom: anchorMessage.id,
                     inclusive: false,
                     fetchDirection: .ascending,
-                    limit: 1).first
-                if remoteSuccessor?.id != paginatedMessages.first?.id {
+                    limit: paginatedMessages.count)
+                if remotePage?.map(\.id) != paginatedMessages.map(\.id) {
                     return false
                 }
             }
@@ -1306,7 +1326,17 @@ extension ChatRoomViewModel
         let addedMessages = Set(groupedMessages[.added]?.map(\.data) ?? [])
         
         // Filter out messages that are also being removed
-        let removedIDs = Set(removedMessages.map(\.id))
+        print("[DBG-JUMP] processChanges removed=\(removedMessages.count) modified=\(modifiedMessages.count) added=\(addedMessages.count) removedRange=\(removedMessages.map(\.timestamp).min().map { "\($0)" } ?? "nil")..\(removedMessages.map(\.timestamp).max().map { "\($0)" } ?? "nil") clustersNow=\(messageClusterRepository.messageClusters.reduce(0) { $0 + $1.items.count })")
+        /// A document reported removed AND added in the same batch only
+        /// moved position inside a limit-window listener (Firestore emits
+        /// removed+added pairs for moves) - it was not deleted. Handling
+        /// the removed side alone deleted live messages from the clusters
+        /// (and Realm), and the removal apply reset the scroll offset.
+        let pairedIDs = Set(addedMessages.map(\.id))
+            .union(modifiedMessages.map(\.id))
+        let effectiveRemovedMessages = Set(removedMessages.filter { !pairedIDs.contains($0.id) })
+        print("[DBG-JUMP] effectiveRemoved=\(effectiveRemovedMessages.count)")
+        let removedIDs = Set(effectiveRemovedMessages.map(\.id))
         let filteredModified = modifiedMessages.filter { !removedIDs.contains($0.id) }
         let filteredAdded = addedMessages.filter { !removedIDs.contains($0.id) }
 
@@ -1315,7 +1345,7 @@ extension ChatRoomViewModel
         // wait for message pagination to finish if any
         await isPaginationInactiveStream.first(where: { true })
 
-        await self.handleRemovedMessages(Array(removedMessages))
+        await self.handleRemovedMessages(Array(effectiveRemovedMessages))
         await self.handleAddedMessages(Array(filteredAdded))
         await self.handleModifiedMessage(Array(filteredModified))
     }
@@ -1391,6 +1421,7 @@ extension ChatRoomViewModel
             messageClusterRepository.addMessages(newMessages)
         }
         
+        print("[DBG-JUMP] handleAddedMessages new=\(newMessages.count) insert=\(insert)")
         if newMessages.count == 1 {
             datasourceUpdateType.send(DatasourceRowAnimation.none)
         } else if newMessages.count > 1 {
@@ -1759,7 +1790,11 @@ extension ChatRoomViewModel
         guard !newMessages.isEmpty else
         {
             /// nothing newer exists remotely: the ascending chain is complete
-            if direction == .ascending { remoteAscendingFrontier = nil }
+            /// (both frontiers - the local one never points past the remote)
+            if direction == .ascending {
+                remoteAscendingFrontier = nil
+                localAscendingFrontier = nil
+            }
             return .noMoreMessagesToPaginate
         }
 
@@ -1769,9 +1804,11 @@ extension ChatRoomViewModel
             /// message; live listener arrivals above it are delivered by the
             /// upcoming listener, not by pagination
             remoteAscendingFrontier = newMessages.last
+            localAscendingFrontier = newMessages.last
             if newMessages.last?.id == conversation?.recentMessageID
             {
                 remoteAscendingFrontier = nil
+                localAscendingFrontier = nil
             }
         }
         

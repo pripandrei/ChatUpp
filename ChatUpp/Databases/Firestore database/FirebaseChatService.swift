@@ -708,7 +708,8 @@ extension FirebaseChatService
                 }
                 
                 var DBChangeObjects: [DatabaseChangedObject<Message>] = []
-                
+                print("[DBG-JUMP] existingSnap start=\(messageID) asc=\(ascending) limit=\(limit) docs=\(snapshot?.documents.count ?? -1) added=\(documents.filter { $0.type == .added }.count) removed=\(documents.filter { $0.type == .removed }.count) modified=\(documents.filter { $0.type == .modified }.count)")
+
                 if initialMessageIDs == nil
                 {
                     initialMessageIDs = Set(snapshot?.documents.compactMap { $0.documentID } ?? [])
@@ -867,11 +868,11 @@ extension FirebaseChatService
         }
         
         /// The limit must be applied: this overload backs the open-time
-        /// gapped-messages fetch, whose range (between Realm's newest and
-        /// second-newest) can span almost the whole unseen backlog when
-        /// the newest saved message is the chats-list recent message and
-        /// the second-newest is merely where the bounded init fetch
-        /// stopped. Unbounded, that range bulk-inserts the entire backlog
+        /// gapped-messages fetch, whose range (between the loaded slice's
+        /// last message and Realm's newest) can span almost the whole
+        /// unseen backlog when the newest saved message is the chats-list
+        /// recent message and the slice merely stopped at the bounded init
+        /// page. Unbounded, that range bulk-inserts the entire backlog
         /// on open instead of paginating it.
         let messages = try await query
             .limit(to: limit)
