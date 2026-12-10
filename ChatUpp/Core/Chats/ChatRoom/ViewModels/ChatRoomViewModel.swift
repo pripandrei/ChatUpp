@@ -94,8 +94,21 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
     
     var shouldAttachListenerToUpcomingMessages: Bool
     {
-        /// See FootNote.swift [7]
-        self.shouldDisplayLastMessage
+        /// See FootNote.swift [7]. The counter-based check
+        /// (`shouldDisplayLastMessage`) is not sufficient here: the Realm
+        /// participant count lags the chats-list sync, so on a cold-start
+        /// fast tap it still reads stale-low while hundreds of unseen
+        /// messages are not yet in Realm - the listener then attaches
+        /// anchored at Realm's newest SAVED message and Firestore's initial
+        /// snapshot bulk-delivers everything after it, inserting the whole
+        /// unseen backlog at open instead of paginating it. Attach only
+        /// when the loaded window's last message IS Realm's newest saved
+        /// message: the listener then anchors at the frontier and delivers
+        /// only genuinely new arrivals.
+        guard let clusterLastID = messageClusterRepository.messageClusters.last?.items.last?.message?.id,
+              let realmLastID = conversation?.getLastMessage()?.id
+        else { return false }
+        return clusterLastID == realmLastID
     }
         
     func getMessageSender(_ senderID: String) -> User?
@@ -558,6 +571,11 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
     @MainActor
     @discardableResult
     func syncMessagesSeenStatus(startFrom message: Message) async -> Result<Int, Error> {
+
+        /// TESTING: seen-status sync disabled (local Realm marking, remote
+        /// Firestore marking, and the unseen-counter decrement that follows
+        /// in the VC all hang off this call) - remove to re-enable.
+        return .success(0)
 
         guard let chat = conversation else {
             return .failure(ChatUnwrappingError.chatIsNil)

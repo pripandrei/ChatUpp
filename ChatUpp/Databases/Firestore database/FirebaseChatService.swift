@@ -866,7 +866,15 @@ extension FirebaseChatService
             }
         }
         
+        /// The limit must be applied: this overload backs the open-time
+        /// gapped-messages fetch, whose range (between Realm's newest and
+        /// second-newest) can span almost the whole unseen backlog when
+        /// the newest saved message is the chats-list recent message and
+        /// the second-newest is merely where the bounded init fetch
+        /// stopped. Unbounded, that range bulk-inserts the entire backlog
+        /// on open instead of paginating it.
         let messages = try await query
+            .limit(to: limit)
             .getDocuments(as: Message.self)
         return messages.sorted(by: { $0.timestamp < $1.timestamp })
     }
