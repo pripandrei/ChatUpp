@@ -75,7 +75,6 @@ final class ConversationMessageListenerService
         guard let conversationID = conversation?.id, limit > 0 else { return }
         let messageID = message.id
         let messageTimestamp = message.timestamp
-        print("[DBG-JUMP] attachExisting start=\(messageID) asc=\(ascending) limit=\(limit)")
         
         Task { @MainActor [weak self] in
             guard let self else { return }

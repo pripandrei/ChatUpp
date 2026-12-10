@@ -572,11 +572,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
     @discardableResult
     func syncMessagesSeenStatus(startFrom message: Message) async -> Result<Int, Error> {
 
-        /// TESTING: seen-status sync disabled (local Realm marking, remote
-        /// Firestore marking, and the unseen-counter decrement that follows
-        /// in the VC all hang off this call) - remove to re-enable.
-        return .success(0)
-
         guard let chat = conversation else {
             return .failure(ChatUnwrappingError.chatIsNil)
         }
@@ -941,7 +936,6 @@ extension ChatRoomViewModel
         {
             localAscendingFrontier = lastInitialMessage
             remoteAscendingFrontier = lastInitialMessage
-            print("[DBG-JUMP] seeded ascending frontiers id=\(lastInitialMessage.id)")
         }
         validateMessagesForDeletion(messages)
         updateChatOpenStatusIfNeeded()
@@ -950,10 +944,8 @@ extension ChatRoomViewModel
         /// thread-confined and the unstructured Task runs off-main.
         let gapAnchorID = messages.last?.id ?? ""
         Task {
-            print("[DBG-JUMP] fetchGappedMessages start")
             let gapMessages = gapAnchorID.isEmpty ? []
                 : await messageListenerService?.fetchGappedMessages(startingAfter: gapAnchorID) ?? []
-            print("[DBG-JUMP] fetchGappedMessages done count=\(gapMessages.count)")
             if !gapMessages.isEmpty {
                 /// gapped messages continue the loaded slice upward from
                 /// its last message - they land directly below it
@@ -1326,7 +1318,6 @@ extension ChatRoomViewModel
         let addedMessages = Set(groupedMessages[.added]?.map(\.data) ?? [])
         
         // Filter out messages that are also being removed
-        print("[DBG-JUMP] processChanges removed=\(removedMessages.count) modified=\(modifiedMessages.count) added=\(addedMessages.count) removedRange=\(removedMessages.map(\.timestamp).min().map { "\($0)" } ?? "nil")..\(removedMessages.map(\.timestamp).max().map { "\($0)" } ?? "nil") clustersNow=\(messageClusterRepository.messageClusters.reduce(0) { $0 + $1.items.count })")
         /// A document reported removed AND added in the same batch only
         /// moved position inside a limit-window listener (Firestore emits
         /// removed+added pairs for moves) - it was not deleted. Handling
@@ -1335,7 +1326,6 @@ extension ChatRoomViewModel
         let pairedIDs = Set(addedMessages.map(\.id))
             .union(modifiedMessages.map(\.id))
         let effectiveRemovedMessages = Set(removedMessages.filter { !pairedIDs.contains($0.id) })
-        print("[DBG-JUMP] effectiveRemoved=\(effectiveRemovedMessages.count)")
         let removedIDs = Set(effectiveRemovedMessages.map(\.id))
         let filteredModified = modifiedMessages.filter { !removedIDs.contains($0.id) }
         let filteredAdded = addedMessages.filter { !removedIDs.contains($0.id) }
@@ -1421,7 +1411,6 @@ extension ChatRoomViewModel
             messageClusterRepository.addMessages(newMessages)
         }
         
-        print("[DBG-JUMP] handleAddedMessages new=\(newMessages.count) insert=\(insert)")
         if newMessages.count == 1 {
             datasourceUpdateType.send(DatasourceRowAnimation.none)
         } else if newMessages.count > 1 {

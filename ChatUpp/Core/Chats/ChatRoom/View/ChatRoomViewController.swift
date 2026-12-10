@@ -44,7 +44,6 @@ final class ChatRoomViewController: UIViewController
     private var pendingIndexPathForSeenStatusCheck: IndexPath?
     private var isNetworkPaginationRunning: Bool = false
     private var isLocalPaginationRunning: Bool = false
-    private var lastDebugOffsetY: CGFloat?
     private var isCatchingUpWithRecentMessage: Bool = false
     /// Latched on the user's first drag since open. Until then, layout-driven
     /// `willDisplay` bursts (rows measured at both edges during batch applies
@@ -247,7 +246,6 @@ final class ChatRoomViewController: UIViewController
             /// position (a divider near the end of a short conversation
             /// cannot be pinned to the top edge)
             let targetOffsetY = max(minOffsetY, min(rowTopOffsetY, bottomOffsetY(for: tableView)))
-            print("[DBG-JUMP] settleScroll pass=\(passes) target=\(targetOffsetY) offset=\(tableView.contentOffset.y) rowTop=\(rowTopOffsetY) contentH=\(tableView.contentSize.height) insetTop=\(tableView.contentInset.top)")
             if abs(targetOffsetY - tableView.contentOffset.y) <= 0.5 { break }
             
             tableView.setContentOffset(CGPoint(x: tableView.contentOffset.x,
@@ -347,7 +345,6 @@ final class ChatRoomViewController: UIViewController
         
         if let unseenIndexPath {
             self.scrollToCell(at: unseenIndexPath)
-            print("[DBG-JUMP] finalize landed at divider \(unseenIndexPath) offsetY=\(rootView.tableView.contentOffset.y) contentH=\(rootView.tableView.contentSize.height)")
         } else {
             /// no unseen messages: land on the newest message
             self.scrollToBottom(animated: false, delayed: false)
@@ -370,13 +367,10 @@ final class ChatRoomViewController: UIViewController
         /// change until it converges (see `isInitialHeightCascadeWindowActive`)
         isInitialHeightCascadeWindowActive = true
         executeAfter(seconds: 1.5) {
-            let sortedVisible = self.rootView.tableView.indexPathsForVisibleRows?.sorted()
-            print("[DBG-JUMP] t=1.5 visibleFirst=\(String(describing: sortedVisible?.first)) visibleLast=\(String(describing: sortedVisible?.last)) offsetY=\(self.rootView.tableView.contentOffset.y) contentH=\(self.rootView.tableView.contentSize.height) rows=\((self.rootView.tableView.numberOfSections > 0 ? self.rootView.tableView.numberOfRows(inSection: 0) : -1)) insetTop=\(self.rootView.tableView.contentInset.top) adjustedTop=\(self.rootView.tableView.adjustedContentInset.top)")
             self.isInitialHeightCascadeWindowActive = false
         }
         
         executeAfter(seconds: 1.0) {
-            print("[DBG-JUMP] t=1.0 offsetY=\(self.rootView.tableView.contentOffset.y) contentH=\(self.rootView.tableView.contentSize.height) rows=\((self.rootView.tableView.numberOfSections > 0 ? self.rootView.tableView.numberOfRows(inSection: 0) : -1)) visibleFirst=\(String(describing: self.rootView.tableView.indexPathsForVisibleRows?.sorted().first))")
             self.didFinishInitialScrollToUnseenIndexPathIfAny = true
             self.paginateOldMessagesOnInitialChatOpen = false
 
@@ -496,7 +490,6 @@ final class ChatRoomViewController: UIViewController
                 /// (see `handleMessagesRemoval`)
                 if updateType == .fade
                 {
-                    print("[DBG-JUMP] removal sink clustersItems=\(self.viewModel.messageClusterRepository.messageClusters.reduce(0) { $0 + $1.items.count }) offsetY=\(self.rootView.tableView.contentOffset.y) didFinish=\(self.didFinishInitialScrollToUnseenIndexPathIfAny)")
                     self.handleMessagesRemoval()
                     return
                 }
@@ -522,7 +515,6 @@ final class ChatRoomViewController: UIViewController
                 /// the user was anchored there
                 let wasAnchoredAtBottom = abs(self.bottomOffsetY(for: self.rootView.tableView)
                     - self.rootView.tableView.contentOffset.y) <= 40
-                print("[DBG-JUMP] datasource update in=\(updateType) wasAnchored=\(wasAnchoredAtBottom) didFinishInitial=\(self.didFinishInitialScrollToUnseenIndexPathIfAny) offsetY=\(self.rootView.tableView.contentOffset.y) bottomY=\(self.bottomOffsetY(for: self.rootView.tableView)) contentH=\(self.rootView.tableView.contentSize.height)")
 
                 if updateType == .bottom, !wasAnchoredAtBottom
                 {
@@ -531,7 +523,6 @@ final class ChatRoomViewController: UIViewController
                 let isUpdateAnimationNone = updateType == .none
 
                 self.dataSourceManager.configureSnapshot(animationType: updateType)
-                print("[DBG-JUMP] post-apply offsetY=\(self.rootView.tableView.contentOffset.y) contentH=\(self.rootView.tableView.contentSize.height) rows=\((self.rootView.tableView.numberOfSections > 0 ? self.rootView.tableView.numberOfRows(inSection: 0) : -1)) visibleFirst=\(String(describing: self.rootView.tableView.indexPathsForVisibleRows?.sorted().first)) visibleLast=\(String(describing: self.rootView.tableView.indexPathsForVisibleRows?.sorted().last))")
 
                 /// the reveal / bottom flight is only for a user anchored at
                 /// the bottom: a receiver scrolled up - even slightly, with the
@@ -939,7 +930,6 @@ extension ChatRoomViewController
     @discardableResult
     private func handleNewMessageDisplay() -> Bool
     {
-        print("[DBG-JUMP] handleNewMessageDisplay newestVisible=\(isNewestIndexPathVisible()) visibleEmpty=\(rootView.tableView.indexPathsForVisibleRows?.isEmpty == true) didFinishInitial=\(didFinishInitialScrollToUnseenIndexPathIfAny) offsetY=\(rootView.tableView.contentOffset.y)")
         guard isNewestIndexPathVisible() || rootView.tableView.indexPathsForVisibleRows?.isEmpty == true else {
             return false
         }
@@ -1413,7 +1403,6 @@ extension ChatRoomViewController
             let systemTopInset = tableView.adjustedContentInset.top - tableView.contentInset.top
             let collapsedInset = -systemTopInset
 
-            print("[DBG-JUMP] skeletonTopInset collapsed=\(collapsedInset) current=\(tableView.contentInset.top) offsetY=\(tableView.contentOffset.y) contentH=\(tableView.contentSize.height)")
             if tableView.contentInset.top != collapsedInset
             {
                 tableView.contentInset.top = collapsedInset
@@ -1436,7 +1425,6 @@ extension ChatRoomViewController
 
             if tableView.contentInset.top != flexibleInset
             {
-                print("[DBG-JUMP] updateTopInset \(tableView.contentInset.top) -> \(flexibleInset) contentH=\(contentHeight) offsetY=\(tableView.contentOffset.y)")
                 tableView.contentInset.top = flexibleInset
             }
     }
@@ -2449,12 +2437,10 @@ extension ChatRoomViewController: UITableViewDelegate
 
             if globalIndex >= totalItems - 6 && !viewModel.isAscendingPaginationComplete
             {
-                print("[DBG-JUMP] willDisplay trigger ASC global=\(globalIndex) total=\(totalItems) offsetY=\(rootView.tableView.contentOffset.y)")
                 paginateIfNeeded(ascending: true)
                 return
             } else if (globalIndex <= 6) || shouldPaginateAnyway
             {
-                print("[DBG-JUMP] willDisplay trigger DESC global=\(globalIndex) total=\(totalItems) shouldPaginateAnyway=\(shouldPaginateAnyway) offsetY=\(rootView.tableView.contentOffset.y)")
                 paginateIfNeeded(ascending: false)
                 return
             }
@@ -2852,13 +2838,6 @@ extension ChatRoomViewController: UIScrollViewDelegate
 {
     func scrollViewDidScroll(_ scrollView: UIScrollView)
     {
-        let debugOffsetY = scrollView.contentOffset.y
-        if lastDebugOffsetY == nil || abs(debugOffsetY - lastDebugOffsetY!) > 1
-        {
-            lastDebugOffsetY = debugOffsetY
-            print("[DBG-JUMP] offsetY=\(debugOffsetY) cascade=\(isInitialHeightCascadeWindowActive) didFinish=\(didFinishInitialScrollToUnseenIndexPathIfAny) tracking=\(scrollView.isTracking) dragging=\(scrollView.isDragging) decel=\(scrollView.isDecelerating) flight=\(isScrollingToNewestMessage) contentH=\(scrollView.contentSize.height) insetTop=\(scrollView.contentInset.top) rows=\(rootView.tableView.numberOfSections > 0 ? rootView.tableView.numberOfRows(inSection: 0) : -1) visibleFirst=\(String(describing: rootView.tableView.indexPathsForVisibleRows?.sorted().first))")
-        }
-
         /// See FootNote.swift [13]
         if shouldIgnoreUnseenMessagesUpdate
         {

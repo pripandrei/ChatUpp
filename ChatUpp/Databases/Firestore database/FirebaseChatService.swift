@@ -708,7 +708,6 @@ extension FirebaseChatService
                 }
                 
                 var DBChangeObjects: [DatabaseChangedObject<Message>] = []
-                print("[DBG-JUMP] existingSnap start=\(messageID) asc=\(ascending) limit=\(limit) docs=\(snapshot?.documents.count ?? -1) added=\(documents.filter { $0.type == .added }.count) removed=\(documents.filter { $0.type == .removed }.count) modified=\(documents.filter { $0.type == .modified }.count)")
 
                 if initialMessageIDs == nil
                 {
