@@ -2425,7 +2425,7 @@ extension ChatRoomViewController: UITableViewDelegate
             /// ascending order: index 0 is the OLDEST, the last index is the NEWEST.
             /// Both thresholds sit 6 items away from the edge of the list, so the
             /// page is always requested before its edge cell becomes visible.
-            if globalIndex >= totalItems - 6 && !viewModel.isLastMessageFromClusterTheMostRecentInChat
+            if globalIndex >= totalItems - 6 && !viewModel.isAscendingPaginationComplete
             {
                 paginateIfNeeded(ascending: true)
                 return
@@ -2494,7 +2494,7 @@ extension ChatRoomViewController: UITableViewDelegate
         Task { @MainActor in
             self.viewModel.isLocalPaginationActive = true
             
-            if viewModel.paginateAdditionalLocalMessages(ascending: ascending)
+            if await viewModel.paginateAdditionalLocalMessages(ascending: ascending)
             {
                 applyPaginationChanges(didPrependMessages: !ascending)
                 
@@ -2682,7 +2682,7 @@ extension ChatRoomViewController: UITableViewDelegate
         }
 
         guard !isCatchingUpWithRecentMessage,
-              !viewModel.isLastMessageFromClusterTheMostRecentInChat
+              !viewModel.isAscendingPaginationComplete
         else {
             scrollToNewestMessage(animated: true)
             return
@@ -2703,12 +2703,12 @@ extension ChatRoomViewController: UITableViewDelegate
             /// never stop the loop if `recentMessageID` keeps moving while
             /// new messages arrive during the fetch, so the page count must
             var pagesFetched = 0
-            while !self.viewModel.isLastMessageFromClusterTheMostRecentInChat,
+            while !self.viewModel.isAscendingPaginationComplete,
                   pagesFetched < 40
             {
                 /// local first: the remaining messages may already be in the db
                 self.viewModel.isLocalPaginationActive = true
-                if self.viewModel.paginateAdditionalLocalMessages(ascending: true)
+                if await self.viewModel.paginateAdditionalLocalMessages(ascending: true)
                 {
                     self.applyPaginationChanges(didPrependMessages: false)
                     self.viewModel.isLocalPaginationActive = false

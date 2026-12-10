@@ -127,6 +127,20 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         let clusterRecentMessage = recentMessageItem?.message
         return conversation?.recentMessageID == clusterRecentMessage?.id
     }
+
+    /// The ascending catch-up chain is complete only when the newest cluster
+    /// message is the chat's recent message AND no ascending frontier is
+    /// still pointing at an unloaded range below it. A live delivery can
+    /// land the recent message in `clusters.last` while pages below it are
+    /// still missing - `isLastMessageFromClusterTheMostRecentInChat` alone
+    /// would then wrongly stop both manual pagination and the badge
+    /// fast-forward, leaving the in-between chunk unreachable.
+    var isAscendingPaginationComplete: Bool
+    {
+        isLastMessageFromClusterTheMostRecentInChat
+            && localAscendingFrontier == nil
+            && remoteAscendingFrontier == nil
+    }
     
     var shouldFetchNewMessages: Bool
     {
@@ -937,7 +951,8 @@ extension ChatRoomViewModel
         }
     }
     
-    func paginateAdditionalLocalMessages(ascending: Bool) -> Bool
+    @MainActor
+    func paginateAdditionalLocalMessages(ascending: Bool) async -> Bool
     {
         guard !isChatDeleted else { return false }
         guard conversation?.realm != nil else {return false} // if group chat that we are not member of is opened
@@ -954,6 +969,39 @@ extension ChatRoomViewModel
             else if shouldFetchNewMessages
             {
                 return false
+            }
+        }
+
+        if ascending,
+           let lastMessage = paginatedMessages.last,
+           lastMessage.id == conversation?.recentMessageID,
+           !paginatedMessages.isEmpty
+        {
+            /// Chain-completion claim: this page says the frontier now reaches
+            /// the chat's recent message, which clears both frontiers below.
+            /// The page came from the local list, though, and the list can
+            /// contain a gap (a later chunk saved while the middle was never
+            /// fetched): `getMessages` then returns the first messages AFTER
+            /// the gap, the frontier jumps it, and the missing chunk becomes
+            /// unreachable - in this session and on reopen. Verify against
+            /// the remote successor of the anchor before trusting the claim;
+            /// on mismatch refuse the page so remote pagination fills the
+            /// gap from the frontier instead.
+            let anchorMessage = localAscendingFrontier
+                ?? messageClusterRepository.messageClusters.last?.items.last?.message
+            if let anchorMessage,
+               anchorMessage.id != lastMessage.id,
+               let chatID = conversation?.id
+            {
+                let remoteSuccessor = try? await FirebaseChatService.shared.fetchMessagesFromChat(
+                    chatID: chatID,
+                    startingFrom: anchorMessage.id,
+                    inclusive: false,
+                    fetchDirection: .ascending,
+                    limit: 1).first
+                if remoteSuccessor?.id != paginatedMessages.first?.id {
+                    return false
+                }
             }
         }
         
@@ -1597,8 +1645,12 @@ extension ChatRoomViewModel
         let startMessage: Message?
         
         if direction == .ascending {
-            /// newer/catch-up: anchor at the newest loaded message
-            startMessage = recentMessageItem?.message
+            /// newer/catch-up: anchor at the ascending frontier (the newest
+            /// contiguously loaded message). A live arrival in `clusters.last`
+            /// must not make the remote chain skip the still-unloaded range
+            /// below it - mirror of the local chain's anchor in
+            /// `prepareAdditionalMessagesForConversation`
+            startMessage = remoteAscendingFrontier ?? recentMessageItem?.message
         } else {
             /// older: anchor at the oldest loaded message.
             /// It can be UnseenMessagesTitle, so take the first real message instead.
