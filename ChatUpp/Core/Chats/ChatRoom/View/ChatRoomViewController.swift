@@ -1982,14 +1982,14 @@ extension ChatRoomViewController
         
         guard animated else {
             applyChanges()
-            reconcileSectionHeaderVisibilityAfterOffsetShift()
+            reconcileSectionHeaderVisibilityAfterOffsetShift(animated: false)
             return
         }
         
         UIView.animate(withDuration: 0.27, delay: 0, options: [.curveEaseInOut]) {
             applyChanges()
         } completion: { _ in
-            self.reconcileSectionHeaderVisibilityAfterOffsetShift()
+            self.reconcileSectionHeaderVisibilityAfterOffsetShift(animated: false)
         }
     }
     
@@ -2033,7 +2033,7 @@ extension ChatRoomViewController
             /// blank, because those cells are already gone from the table
             /// while its offset presentation is still sliding across them.
         } completion: { _ in
-            self.reconcileSectionHeaderVisibilityAfterOffsetShift()
+            self.reconcileSectionHeaderVisibilityAfterOffsetShift(animated: true)
         }
     }
     
@@ -2083,7 +2083,7 @@ extension ChatRoomViewController
             /// is laid out by `changes()` instead, before the inset / offset
             /// are touched.
         } completion: { finished in
-            self.reconcileSectionHeaderVisibilityAfterOffsetShift()
+            self.reconcileSectionHeaderVisibilityAfterOffsetShift(animated: false)
             completion?(finished)
         }
     }
@@ -2138,7 +2138,7 @@ extension ChatRoomViewController
             self.updateTableViewBottomInset(animated: false)
             tableView.setContentOffset(updatedContentOffset, animated: false)
         } completion: { _ in
-            self.reconcileSectionHeaderVisibilityAfterOffsetShift()
+            self.reconcileSectionHeaderVisibilityAfterOffsetShift(animated: false)
         }
     }
 }
@@ -2934,12 +2934,14 @@ extension ChatRoomViewController
     /// viewport top (keyboard up) or return it to its natural position
     /// (keyboard dismissed) without any scroll event, and `willDisplay`
     /// is not re-fired for a header that merely un-floats - without this
-    /// the pill keeps its stale hidden/shown state until the next scroll
-    private func reconcileSectionHeaderVisibilityAfterOffsetShift()
+    /// the pill keeps its stale hidden/shown state until the next scroll.
+    /// `animated` is reserved for keyboard shifts: the sticker panel and
+    /// the other non-keyboard shifts apply the change instantly instead
+    private func reconcileSectionHeaderVisibilityAfterOffsetShift(animated: Bool)
     {
         let tableView = rootView.tableView
         let isScrollActive = tableView.isTracking || tableView.isDragging || tableView.isDecelerating
-        toggleSectionHeaderVisibility(isScrollActive: isScrollActive)
+        toggleSectionHeaderVisibility(isScrollActive: isScrollActive, withAnimation: animated)
     }
     
     private func toggleSectionHeaderVisibility(isScrollActive: Bool, withAnimation: Bool = true)
