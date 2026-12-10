@@ -55,6 +55,7 @@ class ChatCell: UITableViewCell
     {
         super.layoutSubviews()
         profileImage.layer.cornerRadius = profileImage.bounds.width / 2
+        profileImage.skeletonCornerRadius = Float(profileImage.bounds.width / 2)
         onlineStatusCircleView.layer.cornerRadius = onlineStatusCircleView.bounds.width / 2
         onlineStatusBorderView.layer.cornerRadius = onlineStatusBorderView.bounds.width / 2
         
@@ -505,6 +506,14 @@ extension ChatCell {
 //        profileImage.layer.cornerRadius = self.bounds.size.width * 0.09
         profileImage.clipsToBounds = true
         profileImage.isSkeletonable = true
+        // Pre-layout radius (80pt chat row * 0.79 height multiplier / 2):
+        // configure() can start the avatar skeleton before the first
+        // layoutSubviews, and SkeletonView saves/restores layer.cornerRadius
+        // around the skeleton and draws its mask with skeletonCornerRadius —
+        // both are still 0 at that point, rendering the avatar square.
+        // layoutSubviews keeps them in sync with the actual bounds.
+        profileImage.layer.cornerRadius = 31.6
+        profileImage.skeletonCornerRadius = 31.6
         
         setProfileImageConstraints()
     }

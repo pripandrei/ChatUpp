@@ -73,12 +73,14 @@ final class SkeletonPlaceholderCell: UITableViewCell
         case .regular:
             NSLayoutConstraint.activate(regularConstraints)
             avatarView.layer.cornerRadius = 30
+            avatarView.skeletonCornerRadius = 30
             firstBar.layer.cornerRadius = 7
             secondBar.layer.cornerRadius = 6
             thirdBar.layer.cornerRadius = 6
         case .compact:
             NSLayoutConstraint.activate(compactConstraints)
             avatarView.layer.cornerRadius = 17
+            avatarView.skeletonCornerRadius = 17
             firstBar.layer.cornerRadius = 5
             secondBar.layer.cornerRadius = 4
             thirdBar.layer.cornerRadius = 4
