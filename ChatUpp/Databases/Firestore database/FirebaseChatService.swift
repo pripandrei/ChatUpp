@@ -544,23 +544,14 @@ extension FirebaseChatService
                                   increment: Bool,
                                   counter: Int? = nil) async throws
     {
-        var data: [String: FieldValue] = [:]
+        guard !participantsID.isEmpty else { return }
         
-        var counterValue = 0
-         
-        if let counter = counter
-        {
-            counterValue = increment ? counter : -counter
-        } else {
-            counterValue = increment ? +1 : -1
-        }
+        let delta = counter ?? 1
         
-        for id in participantsID
-        {
-            let fieldPath = "participants.\(id).\(ChatParticipant.CodingKeys.unseenMessagesCount.rawValue)"
-            data[fieldPath] = FieldValue.increment(Int64(counterValue))
-        }
-        try await chatDocument(documentPath: chatID).updateData(data)
+        try await updateUnseenMessagesCountUsingTransaction(for: participantsID,
+                                                            inChatWithID: chatID,
+                                                            counter: delta,
+                                                            shouldIncrement: increment)
     }
     
     func removeParticipant(participantID: String, inChatWithID chatID: String) async throws

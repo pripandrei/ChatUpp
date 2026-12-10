@@ -63,7 +63,7 @@ class UnseenMessagesBadge: UILabel
 
     private func updateBadge()
     {
-        guard unseenCount != 0 else {
+        guard unseenCount > 0 else {
             UIView.animate(withDuration: 0.3, delay: 0.0) { self.layer.opacity = 0.0 }
             return
         }
