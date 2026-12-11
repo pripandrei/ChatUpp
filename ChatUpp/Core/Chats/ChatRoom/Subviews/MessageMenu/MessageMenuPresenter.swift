@@ -51,9 +51,6 @@ final class MessageMenuPresenter: NSObject
         /// Flight / blur fade duration in both directions (0.16s per user
         /// preference).
         static let flightDuration: TimeInterval = 0.16
-        /// Clearance kept below the navigation bar when a bottom-half message
-        /// has to be nudged out from under it.
-        static let navBarClearance: CGFloat = 10.0
     }
 
     private let rootView: ChatRoomRootView
@@ -383,54 +380,68 @@ final class MessageMenuPresenter: NSObject
     // MARK: - Layout resolution
 
     /// Positions the landed bubble. A message whose center sits at or above
-    /// the screen's vertical middle stays exactly where it is (only pulled a
-    /// few points down if the navigation bar covers it), while a message in
-    /// the lower half flies up to the middle of the band clear of the
-    /// navigation bar and the input bar, clamped so the reaction panel (above)
-    /// and the menu (below) both fit. The bubble keeps its horizontal slot.
+    /// the screen's vertical middle stays exactly where it is (only pulled
+    /// down far enough that the reaction panel above it clears the
+    /// navigation bar), while a message in the lower half flies up to the
+    /// middle of the band clear of the navigation bar and the input bar,
+    /// clamped so the reaction panel (above) and the menu (below) both fit.
+    /// The bubble keeps its horizontal slot.
     private func computeLandedFrames()
     {
         let navBottom = rootView.safeAreaInsets.top
         let screenCenterY = rootView.bounds.midY
         let currentCenterY = bubbleOriginFrame.midY
 
+        let inputBarTop = max(rootView.inputBarContainer.frame.minY,
+                              rootView.bounds.midY * 0.3)
+        let bandTop = navBottom + Metrics.screenEdgeInset
+        let bandBottom = inputBarTop - Metrics.screenEdgeInset
+
+        let panelSize = CGSize(width: 306, height: ReactionPanelView.panelHeight)
+        let menuSize = MessageMenuCardView.preferredSize(for: optionGroups)
+
+        /// Bubble-center range in which the whole stack (panel + bubble +
+        /// menu) fits inside the band.
+        let minBubbleCenterY = bandTop + panelSize.height + Metrics.panelSpacing
+            + bubbleOriginFrame.height / 2
+        let maxBubbleCenterY = bandBottom - menuSize.height
+            - Metrics.menuGap - bubbleOriginFrame.height / 2
+        let bandMiddleY = bandTop + (bandBottom - bandTop) / 2
+
         var landedCenterY = currentCenterY
 
         if currentCenterY > screenCenterY
         {
             /// message sits in the lower half: fly up to the band's middle
-            let inputBarTop = max(rootView.inputBarContainer.frame.minY,
-                                  rootView.bounds.midY * 0.3)
-            let bandTop = navBottom + Metrics.screenEdgeInset
-            let bandBottom = inputBarTop - Metrics.screenEdgeInset
-
-            let panelSize = CGSize(width: 306, height: ReactionPanelView.panelHeight)
-            let menuSize = MessageMenuCardView.preferredSize(for: optionGroups)
-
-            let minBubbleCenterY = bandTop + panelSize.height + Metrics.panelSpacing
-                + bubbleOriginFrame.height / 2
-            let maxBubbleCenterY = bandBottom - menuSize.height
-                - Metrics.menuGap - bubbleOriginFrame.height / 2
-            let preferredCenterY = bandTop + (bandBottom - bandTop) / 2
-
             if minBubbleCenterY <= maxBubbleCenterY
             {
-                landedCenterY = min(max(preferredCenterY, minBubbleCenterY), maxBubbleCenterY)
+                landedCenterY = min(max(bandMiddleY, minBubbleCenterY), maxBubbleCenterY)
+            }
+            else
+            {
+                /// Tall bubbles (image / imageText, ~250-320pt) make the
+                /// stack taller than the band itself - especially with the
+                /// keyboard up, which raises the input bar and shrinks the
+                /// band - so no center fits the whole stack and the clamp
+                /// above has no valid range. The old code only assigned
+                /// inside the fit check, so these bubbles never flew up at
+                /// all and the menu ran off the bottom of the screen.
+                /// Center the bubble in the band instead: the bubble and
+                /// panel stay on screen and the menu overflows over the
+                /// input bar / keyboard, which the overlay covers anyway
+                /// (it is hosted above both - see `buildOverlayView`).
+                landedCenterY = bandMiddleY
             }
         }
         else
         {
-            /// at or above the middle: hold position; shift down only the
-            /// minimum needed if the navigation bar covers (part of) the bubble
-            let uncoveredTop = navBottom + Metrics.navBarClearance
-            if bubbleOriginFrame.minY < uncoveredTop
-            {
-                landedCenterY = uncoveredTop + bubbleOriginFrame.height / 2
-            }
+            /// at or above the middle: hold position; shift down only far
+            /// enough that the reaction panel clears the navigation bar.
+            /// This also covers the overflow case above (min > max): the
+            /// panel fit takes priority and the menu overflows over the
+            /// input bar / keyboard, which the overlay covers anyway.
+            landedCenterY = max(currentCenterY, minBubbleCenterY)
         }
-
-        let panelSize = CGSize(width: 306, height: ReactionPanelView.panelHeight)
-        let menuSize = MessageMenuCardView.preferredSize(for: optionGroups)
 
         bubbleLandedFrame = CGRect(
             x: bubbleOriginFrame.minX,
