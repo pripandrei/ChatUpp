@@ -336,12 +336,42 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         await self.unseenMessageCounterUpdater.updateParticipantsUnseenCounterRemote(chat: threadSafeChat)
         
         var messages = getCurrentMessagesFromCluster()
+
+        /// Preview messages deleted remotely in the meantime (e.g. the
+        /// "left" title deleted while we were out) must be dropped before
+        /// persisting: listeners attached after joining never emit a
+        /// removal for documents already gone, so they would linger as
+        /// ghosts only this user sees.
+        let pendingMessageIDs = RealmDatabase.shared.retrievePendingMessageIdentifiers().map(\.messageID)
+        let deletableIDs = messages.map(\.id).filter { !pendingMessageIDs.contains($0) }
+        if !deletableIDs.isEmpty,
+           let deletedIDs = try? await FirebaseChatService.shared
+               .validateMessagesForDeletion(messageIDs: deletableIDs, in: conversation.id),
+           !deletedIDs.isEmpty
+        {
+            let deletedIDSet = Set(deletedIDs)
+            messages.removeAll { deletedIDSet.contains($0.id) }
+
+            var clusters = messageClusterRepository.messageClusters
+            for index in clusters.indices {
+                clusters[index].items.removeAll { item in
+                    guard let id = item.message?.id else { return false }
+                    return deletedIDSet.contains(id)
+                }
+            }
+            clusters.removeAll { $0.items.isEmpty }
+            messageClusterRepository.messageClusters = clusters
+        }
+
         messages.insert(newMessage, at: 0)
         
         realmService?.addMessagesToConversationInRealm(messages)
         
         messageClusterRepository.addMessages([newMessage])
-        
+        /// the table only re-applies its snapshot on `datasourceUpdateType`;
+        /// without this the join title stays invisible until the next update
+        datasourceUpdateType.send(DatasourceRowAnimation.none)
+
         //Add new chat row
         ChatManager.shared.broadcastJoinedGroupChat(conversation)
         if let unseenMessage = getUnseenMessage(sortedAscending: false)

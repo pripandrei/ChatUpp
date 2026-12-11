@@ -3442,8 +3442,22 @@ extension ChatRoomViewController
             )
         }
 
-        if let messageCell = cell as? TargetPreviewable,
-           let message = messageCell.cellViewModel.message
+        /// Event (title) cells first: `MessageEventCell` also conforms to
+        /// `TargetPreviewable`, so checking that first shadowed this branch
+        /// and title messages only offered Delete to their sender.
+        if let eventCell = cell as? MessageEventCell,
+           let message = eventCell.cellViewModel.message
+        {
+            let tapLocationInCell = eventCell.contentView.convert(locationInTable, from: table)
+            guard eventCell.contentContainer.frame.contains(tapLocationInCell) else { return nil }
+
+            return PressedMessageSource(
+                bubbleSourceView: eventCell.contentContainer,
+                optionGroups: menuBuilder.buildMenuOptionGroups(event: message),
+                message: message)
+        }
+        else if let messageCell = cell as? TargetPreviewable,
+                let message = messageCell.cellViewModel.message
         {
             let tapLocationInCell = messageCell.contentView.convert(locationInTable, from: table)
             guard messageCell.contentContainer.frame.contains(tapLocationInCell) else { return nil }
@@ -3458,17 +3472,6 @@ extension ChatRoomViewController
             return PressedMessageSource(
                 bubbleSourceView: messageCell.contentContainer,
                 optionGroups: menuBuilder.buildMenuOptionGroups(message: message),
-                message: message)
-        }
-        else if let eventCell = cell as? MessageEventCell,
-                let message = eventCell.cellViewModel.message
-        {
-            let tapLocationInCell = eventCell.contentView.convert(locationInTable, from: table)
-            guard eventCell.contentContainer.frame.contains(tapLocationInCell) else { return nil }
-
-            return PressedMessageSource(
-                bubbleSourceView: eventCell.contentContainer,
-                optionGroups: menuBuilder.buildMenuOptionGroups(event: message),
                 message: message)
         }
         return nil
