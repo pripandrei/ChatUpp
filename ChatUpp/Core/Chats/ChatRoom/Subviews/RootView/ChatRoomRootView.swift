@@ -521,6 +521,23 @@ final class ChatRoomRootView: UIView
         setTrailingItem(.stickerItem)
     }
 
+    /// Derives the trailing button's icon from the actual presentation
+    /// rather than the last optimistic tap toggle: panel presented (and
+    /// keyboard hidden) offers the keyboard, everything else - keyboard
+    /// up (panel at most transiently attached while sliding down) or
+    /// nothing presented - offers the stickers. Called at keyboard
+    /// show/hide settle points so stale async writers (e.g. the
+    /// debounced didBeginEditing sink) cannot leave the icon desynced
+    /// from what is actually presented below the input bar.
+    func reconcileTrailingItemIcon()
+    {
+        if stickerCollectionView != nil && !messageTextView.isFirstResponder {
+            setTrailingItem(.keyboardItem)
+        } else {
+            setTrailingItem(.stickerItem)
+        }
+    }
+
     /// Updates the trailing button's icon + height for the given item.
     /// Cheap UIKit-only work (setImage + one constraint constant), safe to
     /// call mid keyboard/panel animations.
@@ -924,6 +941,22 @@ extension ChatRoomRootView
         case .stickerItem:
             guard stickerCollectionView == nil else {
                 messageTextView.resignFirstResponder()
+
+                /// Bring the (already attached) panel up explicitly
+                /// instead of relying on keyboardWillHide alone to do
+                /// it: a fast tap back superseding an in-flight keyboard
+                /// show can lose/coalesce that notification, leaving the
+                /// panel pre-offset below the root view or mid slide-down
+                /// with nothing presented below the input bar. willHide's
+                /// slide-up then just re-targets the same identity state.
+                if let panel = stickerCollectionView {
+                    panel.setRenderingPaused(false)
+                    UIView.animate(withDuration: 0.27, delay: 0,
+                                   options: [.curveEaseInOut, .beginFromCurrentState]) {
+                        panel.transform = .identity
+                    }
+                }
+
                 setTrailingItem(.keyboardItem)
                 return
             }

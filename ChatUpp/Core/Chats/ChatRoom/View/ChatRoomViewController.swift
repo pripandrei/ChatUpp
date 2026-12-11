@@ -573,7 +573,13 @@ final class ChatRoomViewController: UIViewController
             .debounce(for: .seconds(0.2),
                       scheduler: DispatchQueue.main)
             .sink { [weak self] didBegin in
-                if didBegin && self?.rootView.stickerCollectionView != nil
+                /// Gate on still being first responder when the debounce
+                /// fires: after a fast tap back to the sticker panel the
+                /// text view has resigned again, and flipping to the
+                /// sticker icon here would override the keyboard icon
+                /// the tap-back just set while the panel is presented.
+                if didBegin && self?.rootView.stickerCollectionView != nil,
+                   self?.rootView.messageTextView.isFirstResponder == true
                 {
                     /// Panel removal itself is owned by
                     /// `dismissStickerPanelAlongsideKeyboard`'s animation
@@ -660,7 +666,17 @@ final class ChatRoomViewController: UIViewController
     {
         guard (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue != nil
         else { return }
-        
+
+        /// A duplicate/late willShow (notifications can fire multiple times
+        /// per transition, and posting is asynchronous) arriving after a
+        /// fast tap back to the sticker panel already resigned the text
+        /// view must not dismiss the panel: the keyboard it announces is
+        /// no longer coming up, so removing the panel would leave nothing
+        /// presented below the input bar.
+        guard rootView.messageTextView.isFirstResponder else { return }
+
+        rootView.reconcileTrailingItemIcon()
+
         /// See FootNote.swift [15]
         KeyboardService.shared.update(from: notification as Notification)
         isKeyboardHidden = false
@@ -740,6 +756,7 @@ final class ChatRoomViewController: UIViewController
 
         /// A hide supersedes any deferred sticker->keyboard relayout
         pendingStickerToKeyboardRelayout = nil
+        rootView.reconcileTrailingItemIcon()
         guard self.rootView.stickerCollectionView == nil else
         {
             /// The keyboard is being swapped for the sticker panel: slide the
@@ -749,6 +766,7 @@ final class ChatRoomViewController: UIViewController
             /// stays up - the panel replaces the keyboard in the same space.
             if let stickerView = rootView.stickerCollectionView
             {
+                stickerView.setRenderingPaused(false)
                 let (duration, options) = keyboardAnimationParameters(from: notification)
                 UIView.animate(withDuration: duration, delay: 0, options: options) {
                     stickerView.transform = .identity
@@ -841,9 +859,11 @@ final class ChatRoomViewController: UIViewController
     
     private func dismissStickerView()
     {
+        let panel = rootView.stickerCollectionView
+
         /// Freeze lottie rendering while the panel drops away (see
         /// `dismissStickerPanelAlongsideKeyboard`)
-        rootView.stickerCollectionView?.setRenderingPaused(true)
+        panel?.setRenderingPaused(true)
 
         /// the input bar drop and the table's offset shift run inside one
         /// animation (padding already targets 0 while the panel is still
@@ -859,7 +879,12 @@ final class ChatRoomViewController: UIViewController
             self.rootView.stickerCollectionViewTopConstraint?.constant = 0.0
             self.rootView.setBottomTransitionGlowVisible(false)
         } completion: { finished in
-            guard finished else { return }
+            guard finished else {
+                panel?.setRenderingPaused(false)
+                self.rootView.reconcileTrailingItemIcon()
+                return
+            }
+            guard self.rootView.stickerCollectionView === panel else { return }
             self.rootView.removeStickerView()
         }
     }
@@ -889,9 +914,38 @@ final class ChatRoomViewController: UIViewController
             stickerView.transform = CGAffineTransform(translationX: 0, y: distance)
             self.rootView.setBottomTransitionGlowVisible(true)
         } completion: { finished in
-            /// A quick re-tap supersedes this animation (panel sliding back
-            /// up) - only remove the panel when the slide-down finished
-            guard finished else { return }
+            /// Only ever remove the panel this animation started with -
+            /// a stale completion must not remove a newer panel created
+            /// by a fast tap back.
+            guard self.rootView.stickerCollectionView === stickerView else { return }
+
+            guard finished else {
+                /// Interrupted by the slide back up (keyboardWillHide):
+                /// resume rendering for the returning panel. Interrupted
+                /// by a duplicate willShow's slide-down instead, while
+                /// still first responder: that animation owns the panel
+                /// and removes it on its own completion.
+                if !self.rootView.messageTextView.isFirstResponder {
+                    stickerView.setRenderingPaused(false)
+                }
+                return
+            }
+
+            guard self.rootView.messageTextView.isFirstResponder else {
+                /// The slide-down finished but the user already fast-
+                /// tapped back to the stickers and resigned (its
+                /// willHide slide-up never interrupted this animation):
+                /// removing the panel would present nothing below the
+                /// input bar, so bring the panel back up instead.
+                self.isKeyboardHidden = true
+                stickerView.setRenderingPaused(false)
+                self.rootView.reconcileTrailingItemIcon()
+                UIView.animate(withDuration: duration, delay: 0, options: options) {
+                    stickerView.transform = .identity
+                }
+                return
+            }
+
             self.rootView.removeStickerView()
         }
     }
