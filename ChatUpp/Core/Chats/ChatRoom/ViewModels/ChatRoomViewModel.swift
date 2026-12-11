@@ -498,34 +498,47 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
             PendingMessageSyncService.shared.enqueue(messageID: message.id, chatID: chat.id)
             return
         }
-        
+
         let threadSafeChat = RealmDatabase.shared.makeThreadSafeObject(object: chat)
-        
+
+        /// The detached task below runs off the caller's thread and across
+        /// several awaits during which the live message can be deleted from
+        /// Realm - reading message.id/.voicePath/.timestamp there traps with
+        /// "Object has been deleted or invalidated" (and a live Realm object
+        /// is thread-confined besides). Capture the values it needs up front,
+        /// and freeze the object handed to Firestore: callers already pass a
+        /// frozen copy, but that must not be part of this function's contract.
+        let frozenMessage = message.freeze()
+        let messageID = frozenMessage.id
+        let messageTimestamp = frozenMessage.timestamp
+        let voicePath = frozenMessage.voicePath
+        let chatID = chat.id
+
         Task.detached { [weak self] in
-            
+
             guard let self else { return }
-           
+
             await self.setupConversationTask?.value
-            
+
             if let repo = imageRepository
             {
-                await self.saveImagesRemotelly(fromImageRepository: repo, for: message.id)
+                await self.saveImagesRemotelly(fromImageRepository: repo, for: messageID)
             }
-            
-            if let path = message.voicePath,
+
+            if let path = voicePath,
                let voiceMessageURL = CacheManager.shared.getURL(for: path)
             {
-                await SupabaseStorageManager.shared.saveVoice(fromURL: voiceMessageURL, to: .message(.audio(message.id)))
+                await SupabaseStorageManager.shared.saveVoice(fromURL: voiceMessageURL, to: .message(.audio(messageID)))
             }
-            
+
             do {
-                try await self.firestoreService?.addMessageToFirestoreDataBase(message)
+                try await self.firestoreService?.addMessageToFirestoreDataBase(frozenMessage)
             } catch {
-                PendingMessageSyncService.shared.enqueue(messageID: message.id, chatID: chat.id)
+                PendingMessageSyncService.shared.enqueue(messageID: messageID, chatID: chatID)
                 return
             }
-            
-            await self.firestoreService?.updateRecentMessageFromFirestoreChat(messageID: message.id, timestamp: message.timestamp)
+
+            await self.firestoreService?.updateRecentMessageFromFirestoreChat(messageID: messageID, timestamp: messageTimestamp)
             await self.unseenMessageCounterUpdater.updateParticipantsUnseenCounterRemote(chat: threadSafeChat)
         }
     }
@@ -1422,7 +1435,9 @@ extension ChatRoomViewModel
     private func handleRemovedMessages(_ messages: [Message])
     {
         guard !isChatDeleted, !messages.isEmpty else { return }
-        
+
+        var didRemoveMostRecentMessage = false
+
         for message in messages
         {
             let day = message.timestamp.formatToYearMonthDay()
@@ -1440,13 +1455,10 @@ extension ChatRoomViewModel
                 messageClusterRepository.messageClusters.remove(at: clusterIndex)
             }
             
-            if wasMostRecentMessage,
-               let recentMessage = recentMessageItem?.message
+            if wasMostRecentMessage
             {
-                Task {
-                    await firestoreService?.updateRecentMessageFromFirestoreChat(messageID: recentMessage.id, timestamp: recentMessage.timestamp)
-                }
-                
+                didRemoveMostRecentMessage = true
+
                 /// Sender avatars are rendered only in group chats (see
                 /// MessageLayoutManager). In a private chat the surviving
                 /// newest cell must not be force-shown an avatar: the private
@@ -1473,6 +1485,22 @@ extension ChatRoomViewModel
             }
         }
         
+        /// Deferred until the whole batch is removed: an intermediate newest
+        /// message may itself be deleted later in this batch, and the Realm
+        /// removal below invalidates it before an in-loop Task would run.
+        /// Capture the final survivor's id/timestamp as values - never hand
+        /// the live Realm object to the async update.
+        if didRemoveMostRecentMessage,
+           let recentMessage = recentMessageItem?.message
+        {
+            let recentMessageID = recentMessage.id
+            let recentMessageTimestamp = recentMessage.timestamp
+            Task {
+                await firestoreService?.updateRecentMessageFromFirestoreChat(messageID: recentMessageID,
+                                                                              timestamp: recentMessageTimestamp)
+            }
+        }
+
         /// If the deleted messages were the last unseen ones the divider was
         /// inserted for, drop the "Unread Messages" divider (it is removed
         /// with the same `.fade` update as the deleted cells).

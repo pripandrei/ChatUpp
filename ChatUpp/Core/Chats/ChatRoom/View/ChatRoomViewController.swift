@@ -1898,7 +1898,17 @@ extension ChatRoomViewController
     /// Height of the sticker panel, which replaces the keyboard.
     private var stickerPanelHeight: CGFloat
     {
-        return max(0, KeyboardService.shared.keyboardHeight - rootView.safeAreaInsets.bottom)
+        /// No measured height exists until the keyboard has been shown once
+        /// this launch (KeyboardService starts at .zero), so opening the
+        /// panel first would raise the input bar by 0. Fall back to a
+        /// typical keyboard height (~38% of the height) until the real one
+        /// is measured; it is retained while the keyboard is down, so this
+        /// only affects the first panel presentation before any keyboard use.
+        let keyboardHeight = KeyboardService.shared.keyboardHeight
+        let effectiveHeight = keyboardHeight > 0
+            ? keyboardHeight
+            : rootView.bounds.height * 0.38
+        return max(0, effectiveHeight - rootView.safeAreaInsets.bottom)
     }
     
     /// Vertical offset for the greeting view that clears the extra height the
