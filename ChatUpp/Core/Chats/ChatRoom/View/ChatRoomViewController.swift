@@ -70,6 +70,10 @@ final class ChatRoomViewController: UIViewController
     private lazy var alertPresenter: AlertPresenter = .init()
 
     private var isKeyboardHidden: Bool = true
+    /// Set when a sticker->keyboard swap's height reconciliation is
+    /// deferred because the table is still scrolling (see
+    /// `keyboardWillShow`); applied when the scroll settles
+    private var pendingStickerToKeyboardRelayout: NSNotification?
     private var didFinishInitialScrollToUnseenIndexPathIfAny: Bool = false
     private var paginateOldMessagesOnInitialChatOpen: Bool = true
     /// set while the animated scroll-to-newest flight is running, so its
@@ -679,6 +683,23 @@ final class ChatRoomViewController: UIViewController
             /// transition for a frame. Only a bar raised by the estimated
             /// first-panel height needs reconciling to the real keyboard.
             guard abs(-rootView.inputBarBottomConstraint.constant - keyboardRiseHeight) > 0.5 else { return }
+
+            /// Reconciling to the real keyboard height right now runs a
+            /// synchronous root-wide layout (via
+            /// `updateInputBarBottomConstraint`) and shifts the table's
+            /// offset while UIScrollView's deceleration owns it - mid-
+            /// scroll that lands as a visible freeze. Defer just the
+            /// geometry reconciliation until the scroll settles
+            /// (`applyPendingStickerToKeyboardRelayoutIfNeeded`); the
+            /// panel's slide-down above is transform-only and already
+            /// running, and the bar settles onto the keyboard height
+            /// once the table is idle.
+            let tableView = rootView.tableView
+            guard !tableView.isTracking, !tableView.isDragging, !tableView.isDecelerating else
+            {
+                pendingStickerToKeyboardRelayout = notification
+                return
+            }
         }
 
         updateTableLayoutAlongsideKeyboard(notification) {
@@ -716,6 +737,9 @@ final class ChatRoomViewController: UIViewController
     {
         guard (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue != nil
         else { return }
+
+        /// A hide supersedes any deferred sticker->keyboard relayout
+        pendingStickerToKeyboardRelayout = nil
         guard self.rootView.stickerCollectionView == nil else
         {
             /// The keyboard is being swapped for the sticker panel: slide the
@@ -817,6 +841,10 @@ final class ChatRoomViewController: UIViewController
     
     private func dismissStickerView()
     {
+        /// Freeze lottie rendering while the panel drops away (see
+        /// `dismissStickerPanelAlongsideKeyboard`)
+        rootView.stickerCollectionView?.setRenderingPaused(true)
+
         /// the input bar drop and the table's offset shift run inside one
         /// animation (padding already targets 0 while the panel is still
         /// attached), so they move together instead of the table catching up
@@ -846,6 +874,14 @@ final class ChatRoomViewController: UIViewController
     {
         guard let stickerView = rootView.stickerCollectionView else { return }
 
+        /// Freeze the panel's lottie rendering for the swap: the panel
+        /// slides away under the rising keyboard anyway, and ~12 animated
+        /// cells at 60fps (each frame ending in a main-thread layer
+        /// commit) would otherwise compete with the keyboard
+        /// presentation - and with a still-decelerating table scroll.
+        /// The panel is removed on completion.
+        stickerView.setRenderingPaused(true)
+
         let distance = rootView.bounds.height - stickerView.frame.minY
         let (duration, options) = keyboardAnimationParameters(from: notification)
 
@@ -857,6 +893,29 @@ final class ChatRoomViewController: UIViewController
             /// up) - only remove the panel when the slide-down finished
             guard finished else { return }
             self.rootView.removeStickerView()
+        }
+    }
+
+    /// Applies a height reconciliation deferred from `keyboardWillShow`
+    /// (see there) once the scroll is idle. Dropped if the swap was
+    /// superseded meanwhile (panel back up, or keyboard hidden again) -
+    /// those paths run their own layout update.
+    private func applyPendingStickerToKeyboardRelayoutIfNeeded()
+    {
+        guard let notification = pendingStickerToKeyboardRelayout else { return }
+        pendingStickerToKeyboardRelayout = nil
+
+        let tableView = rootView.tableView
+        guard rootView.stickerCollectionView == nil,
+              !isKeyboardHidden,
+              !tableView.isTracking,
+              !tableView.isDragging,
+              !tableView.isDecelerating
+        else { return }
+
+        updateTableLayoutAlongsideKeyboard(notification) {
+            self.rootView.updateInputBarBottomConstraint(toSize: -self.keyboardRiseHeight)
+            self.rootView.setBottomTransitionGlowVisible(true)
         }
     }
 
@@ -2973,8 +3032,14 @@ extension ChatRoomViewController: UIScrollViewDelegate
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView)
     {
         triggerUpdateUnseenMessagesCheck()
-        
+
         toggleSectionHeaderVisibility(isScrollActive: false)
+
+        /// The table is idle now: safe to run work deferred from the
+        /// sticker->keyboard swap mid-scroll (height relayout, retired
+        /// panel release) without hitching a deceleration frame
+        applyPendingStickerToKeyboardRelayoutIfNeeded()
+        rootView.releaseRetiredStickerPanelsIfIdle()
     }
     
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool)
@@ -2982,6 +3047,12 @@ extension ChatRoomViewController: UIScrollViewDelegate
         triggerUpdateUnseenMessagesCheck()
 
         toggleSectionHeaderVisibility(isScrollActive: decelerate)
+
+        /// No deceleration follows, so the scroll is already idle: run
+        /// swap-deferred work now (helpers no-op while still scrolling)
+        guard !decelerate else { return }
+        applyPendingStickerToKeyboardRelayoutIfNeeded()
+        rootView.releaseRetiredStickerPanelsIfIdle()
     }
     
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {

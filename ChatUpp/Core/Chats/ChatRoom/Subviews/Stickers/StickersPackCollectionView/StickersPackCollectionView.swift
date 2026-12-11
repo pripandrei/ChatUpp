@@ -42,6 +42,19 @@ final class StickersPackCollectionView: UIView
         fatalError("Could not init stickerView")
     }
 
+    /// Stops/starts per-cell FrameTicker rendering without touching the
+    /// view hierarchy - used while the panel animates away (keyboard
+    /// swap / dismiss) so a dozen lottie renders at 60fps, each ending
+    /// in a main-thread layer-contents commit, don't compete with the
+    /// keyboard presentation and a still-decelerating table. The panel
+    /// is discarded right after dismissal, so no resume is needed there.
+    func setRenderingPaused(_ paused: Bool)
+    {
+        collectionView.visibleCells.forEach {
+            ($0 as? StickersPackCell)?.setVisible(!paused)
+        }
+    }
+
     deinit {
 //        print("Sticker collection DEINIT")
     }

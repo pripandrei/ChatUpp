@@ -35,6 +35,10 @@ final class ChatRoomRootView: UIView
 
     private(set) var stickerCollectionView: StickersPackCollectionView?
 
+    /// Dismissed panels kept alive off-hierarchy until the table scroll
+    /// settles (see `removeStickerView`); released in bulk at idle
+    private var retiredStickerPanels: [StickersPackCollectionView] = []
+
     /// Translucent smoke gradient anchored to the input bar (see
     /// `setupBottomTransitionGlow`): transparent just above the bar,
     /// deepening to a see-through black haze below it - never opaque, so
@@ -487,8 +491,30 @@ final class ChatRoomRootView: UIView
     
     func removeStickerView()
     {
-        stickerCollectionView?.removeFromSuperview()
+        guard let panel = stickerCollectionView else { return }
         stickerCollectionView = nil
+        panel.removeFromSuperview()
+
+        /// Retire rather than release while the table is scrolling:
+        /// nil-ing the panel here cascades ~12 cell / ThorVG-engine
+        /// deallocs synchronously on the main thread in the
+        /// dismissal-completion frame, which hitches a table that is
+        /// still decelerating. The off-hierarchy panel is kept alive
+        /// until the scroll settles (`releaseRetiredStickerPanelsIfIdle`,
+        /// driven by the scroll-end delegate callbacks - a user scroll
+        /// always ends in one of them). At idle there is nothing to
+        /// hitch, so the panel simply deallocs with the local reference.
+        guard tableView.isTracking || tableView.isDragging || tableView.isDecelerating else { return }
+        retiredStickerPanels.append(panel)
+    }
+
+    /// Releases retired sticker panels once the table is no longer
+    /// tracking/dragging/decelerating; called from the scroll-end
+    /// delegate callbacks in ChatRoomViewController
+    func releaseRetiredStickerPanelsIfIdle()
+    {
+        guard !tableView.isTracking, !tableView.isDragging, !tableView.isDecelerating else { return }
+        retiredStickerPanels.removeAll()
     }
     
     func showStickerIcon() {
@@ -547,10 +573,20 @@ final class ChatRoomRootView: UIView
     
     func toggleGreetingViewPosition(up: Bool, lineLift: CGFloat = 0)
     {
-        self.greetingKeyboardLift = up ? -130 : 0
+        let targetKeyboardLift: CGFloat = up ? -130 : 0
         /// with the input bar at rest the greeting returns to its initial
         /// centered position, regardless of the text view's line count
-        self.greetingLineLift = up ? lineLift : 0
+        let targetLineLift: CGFloat = up ? lineLift : 0
+
+        /// Already there (e.g. keyboardWillShow during the sticker->
+        /// keyboard swap, when the panel already raised the greeting):
+        /// skip the redundant 0.3s animation + root-wide layoutIfNeeded
+        /// inside the transition - mid-scroll that layout is a dropped
+        /// frame
+        guard greetingKeyboardLift != targetKeyboardLift || greetingLineLift != targetLineLift else { return }
+
+        self.greetingKeyboardLift = targetKeyboardLift
+        self.greetingLineLift = targetLineLift
         
         UIView.animate(withDuration: 0.3) {
             self.greetingViewCenterYConstraint?.constant = self.greetingKeyboardLift + self.greetingLineLift
