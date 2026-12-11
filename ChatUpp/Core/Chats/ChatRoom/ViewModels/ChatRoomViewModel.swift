@@ -94,8 +94,21 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
     
     var shouldAttachListenerToUpcomingMessages: Bool
     {
-        /// See FootNote.swift [7]
-        self.shouldDisplayLastMessage
+        /// See FootNote.swift [7]. The counter-based check
+        /// (`shouldDisplayLastMessage`) is not sufficient here: the Realm
+        /// participant count lags the chats-list sync, so on a cold-start
+        /// fast tap it still reads stale-low while hundreds of unseen
+        /// messages are not yet in Realm - the listener then attaches
+        /// anchored at Realm's newest SAVED message and Firestore's initial
+        /// snapshot bulk-delivers everything after it, inserting the whole
+        /// unseen backlog at open instead of paginating it. Attach only
+        /// when the loaded window's last message IS Realm's newest saved
+        /// message: the listener then anchors at the frontier and delivers
+        /// only genuinely new arrivals.
+        guard let clusterLastID = messageClusterRepository.messageClusters.last?.items.last?.message?.id,
+              let realmLastID = conversation?.getLastMessage()?.id
+        else { return false }
+        return clusterLastID == realmLastID
     }
         
     func getMessageSender(_ senderID: String) -> User?
@@ -126,6 +139,20 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
     {
         let clusterRecentMessage = recentMessageItem?.message
         return conversation?.recentMessageID == clusterRecentMessage?.id
+    }
+
+    /// The ascending catch-up chain is complete only when the newest cluster
+    /// message is the chat's recent message AND no ascending frontier is
+    /// still pointing at an unloaded range below it. A live delivery can
+    /// land the recent message in `clusters.last` while pages below it are
+    /// still missing - `isLastMessageFromClusterTheMostRecentInChat` alone
+    /// would then wrongly stop both manual pagination and the badge
+    /// fast-forward, leaving the in-between chunk unreachable.
+    var isAscendingPaginationComplete: Bool
+    {
+        isLastMessageFromClusterTheMostRecentInChat
+            && localAscendingFrontier == nil
+            && remoteAscendingFrontier == nil
     }
     
     var shouldFetchNewMessages: Bool
@@ -899,14 +926,30 @@ extension ChatRoomViewModel
             messages.removeLast()
         }
         messageClusterRepository.addMessages(messages)
+        /// Seed both ascending frontiers at the newest contiguously loaded
+        /// message (end of the initial ascending slice). The gapped fetch
+        /// below appends the newest chunk at the bottom; without seeding,
+        /// later pages anchor at `clusters.last` (= recent) and the
+        /// unloaded middle chunk becomes unreachable this session.
+        if let lastInitialMessage = messages.last,
+           lastInitialMessage.id != conversation?.recentMessageID
+        {
+            localAscendingFrontier = lastInitialMessage
+            remoteAscendingFrontier = lastInitialMessage
+        }
         validateMessagesForDeletion(messages)
         updateChatOpenStatusIfNeeded()
         
+        /// Capture the anchor id before the Task: Realm messages are
+        /// thread-confined and the unstructured Task runs off-main.
+        let gapAnchorID = messages.last?.id ?? ""
         Task {
-            let messages = await messageListenerService?.fetchGappedMessages() ?? []
-            if !messages.isEmpty {
-                /// gapped messages here are the newest ones, append them at the bottom
-                await handleAddedMessages(messages)
+            let gapMessages = gapAnchorID.isEmpty ? []
+                : await messageListenerService?.fetchGappedMessages(startingAfter: gapAnchorID) ?? []
+            if !gapMessages.isEmpty {
+                /// gapped messages continue the loaded slice upward from
+                /// its last message - they land directly below it
+                await handleAddedMessages(gapMessages)
             }
             await MainActor.run {
                 addListeners()
@@ -937,7 +980,8 @@ extension ChatRoomViewModel
         }
     }
     
-    func paginateAdditionalLocalMessages(ascending: Bool) -> Bool
+    @MainActor
+    func paginateAdditionalLocalMessages(ascending: Bool) async -> Bool
     {
         guard !isChatDeleted else { return false }
         guard conversation?.realm != nil else {return false} // if group chat that we are not member of is opened
@@ -954,6 +998,40 @@ extension ChatRoomViewModel
             else if shouldFetchNewMessages
             {
                 return false
+            }
+        }
+
+        if ascending,
+           let lastMessage = paginatedMessages.last,
+           lastMessage.id == conversation?.recentMessageID,
+           !paginatedMessages.isEmpty
+        {
+            /// Chain-completion claim: this page says the frontier now reaches
+            /// the chat's recent message, which clears both frontiers below.
+            /// The page came from the local list, though, and the list can
+            /// contain a gap (a later chunk saved while the middle was never
+            /// fetched): `getMessages` then returns the first messages AFTER
+            /// the gap, the frontier jumps it, and the missing chunk becomes
+            /// unreachable - in this session and on reopen. Verify the WHOLE
+            /// page against the remote successors of the anchor before
+            /// trusting the claim (head-only verification passes when the
+            /// page tail jumps the gap); on mismatch refuse the page so
+            /// remote pagination fills the gap from the frontier instead.
+            let anchorMessage = localAscendingFrontier
+                ?? messageClusterRepository.messageClusters.last?.items.last?.message
+            if let anchorMessage,
+               anchorMessage.id != lastMessage.id,
+               let chatID = conversation?.id
+            {
+                let remotePage = try? await FirebaseChatService.shared.fetchMessagesFromChat(
+                    chatID: chatID,
+                    startingFrom: anchorMessage.id,
+                    inclusive: false,
+                    fetchDirection: .ascending,
+                    limit: paginatedMessages.count)
+                if remotePage?.map(\.id) != paginatedMessages.map(\.id) {
+                    return false
+                }
             }
         }
         
@@ -1240,7 +1318,15 @@ extension ChatRoomViewModel
         let addedMessages = Set(groupedMessages[.added]?.map(\.data) ?? [])
         
         // Filter out messages that are also being removed
-        let removedIDs = Set(removedMessages.map(\.id))
+        /// A document reported removed AND added in the same batch only
+        /// moved position inside a limit-window listener (Firestore emits
+        /// removed+added pairs for moves) - it was not deleted. Handling
+        /// the removed side alone deleted live messages from the clusters
+        /// (and Realm), and the removal apply reset the scroll offset.
+        let pairedIDs = Set(addedMessages.map(\.id))
+            .union(modifiedMessages.map(\.id))
+        let effectiveRemovedMessages = Set(removedMessages.filter { !pairedIDs.contains($0.id) })
+        let removedIDs = Set(effectiveRemovedMessages.map(\.id))
         let filteredModified = modifiedMessages.filter { !removedIDs.contains($0.id) }
         let filteredAdded = addedMessages.filter { !removedIDs.contains($0.id) }
 
@@ -1249,7 +1335,7 @@ extension ChatRoomViewModel
         // wait for message pagination to finish if any
         await isPaginationInactiveStream.first(where: { true })
 
-        await self.handleRemovedMessages(Array(removedMessages))
+        await self.handleRemovedMessages(Array(effectiveRemovedMessages))
         await self.handleAddedMessages(Array(filteredAdded))
         await self.handleModifiedMessage(Array(filteredModified))
     }
@@ -1597,8 +1683,12 @@ extension ChatRoomViewModel
         let startMessage: Message?
         
         if direction == .ascending {
-            /// newer/catch-up: anchor at the newest loaded message
-            startMessage = recentMessageItem?.message
+            /// newer/catch-up: anchor at the ascending frontier (the newest
+            /// contiguously loaded message). A live arrival in `clusters.last`
+            /// must not make the remote chain skip the still-unloaded range
+            /// below it - mirror of the local chain's anchor in
+            /// `prepareAdditionalMessagesForConversation`
+            startMessage = remoteAscendingFrontier ?? recentMessageItem?.message
         } else {
             /// older: anchor at the oldest loaded message.
             /// It can be UnseenMessagesTitle, so take the first real message instead.
@@ -1689,7 +1779,11 @@ extension ChatRoomViewModel
         guard !newMessages.isEmpty else
         {
             /// nothing newer exists remotely: the ascending chain is complete
-            if direction == .ascending { remoteAscendingFrontier = nil }
+            /// (both frontiers - the local one never points past the remote)
+            if direction == .ascending {
+                remoteAscendingFrontier = nil
+                localAscendingFrontier = nil
+            }
             return .noMoreMessagesToPaginate
         }
 
@@ -1699,9 +1793,11 @@ extension ChatRoomViewModel
             /// message; live listener arrivals above it are delivered by the
             /// upcoming listener, not by pagination
             remoteAscendingFrontier = newMessages.last
+            localAscendingFrontier = newMessages.last
             if newMessages.last?.id == conversation?.recentMessageID
             {
                 remoteAscendingFrontier = nil
+                localAscendingFrontier = nil
             }
         }
         

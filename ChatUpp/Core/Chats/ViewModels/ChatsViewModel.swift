@@ -325,7 +325,7 @@ extension ChatsViewModel
             for incoming in firestoreChat.participants {
                 if let existing = realmDB.participants.first(where: { $0.userID == incoming.userID }) {
                     existing.isDeleted = incoming.isDeleted
-                    existing.unseenMessagesCount = incoming.unseenMessagesCount
+                    existing.unseenMessagesCount = max(0, incoming.unseenMessagesCount)
                 } else {
                     realmDB.participants.append(incoming)
                 }

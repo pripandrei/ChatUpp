@@ -195,9 +195,45 @@
 /// all cached variants after app restart without keeping the in-memory sample repository.
 
 //MARK: - [29]
-//
+///
 /// The removed-messages checker ([6]) compares local message ids with remote ones,
 /// but messages queued in PendingMessageSyncService are intentionally absent from
 /// remote until delivery, so they are excluded from the check — otherwise reopening
 /// the chat while offline deletes them from realm after the checker's debounce,
 /// and the pending queue then drops them as unrecoverable.
+
+//MARK: - [30]
+///
+/// Inserted rows fade from alpha 0 to 1 over the existing entrance (the
+/// reveal slide, or the scroll flight when the row lands below the
+/// viewport); the date pill of a brand-new section fades in the same way.
+/// Never touch the header VIEW's alpha for this - UITableView's
+/// floating-header machinery resets it (see
+/// `SectionDateHeaderView.setDatePillVisible`); `willDisplay` resets every
+/// recycled cell back to alpha 1.
+///
+/// Fresh (empty) chat bug: the first message took the scroll-flight path
+/// because, with the keyboard up, the new cell sits below
+/// `visibleBottomY`. The flight target was computed under the stale
+/// flexible top inset, so it barely moved; the inset then snapped to its
+/// final value inside `settleScrollAtNewestMessage` after the flight -
+/// the date header stayed at its initial position during the animation
+/// and jumped to its resting position afterwards. Short content
+/// (contentSize <= available height) now always takes the reveal path,
+/// where the inset shrink, offset glide, cell slide/fade and header
+/// entrance animate together in one block, as a pure transform/alpha
+/// glide: the final inset+offset geometry is landed BEFORE the animation
+/// (same runloop turn), existing rows glide up by transform from their
+/// captured pre-landing visual positions, and the new cell belongs to the
+/// same motion. Animating `contentInset`/`contentOffset` themselves made
+/// the date header launch from its pre-landing position near the bottom
+/// edge and fly to its resting spot detached from the sliding message.
+/// The header carries the cell's slide translation on top of its scale -
+/// `scale.concatenating(translation)`: concatenating in the other order
+/// scales the translation itself to 10%, re-creating the detached flight.
+/// For an EXISTING section the pill must glide via the label's own
+/// transform (`setDateLabelVerticalOffset`), not the header view's: the
+/// table's header layout pass resets the header view's transform/alpha on
+/// every pass, so a transform on the header snapped back to the resting
+/// position on the first layout pass of the animation - the pill jumped
+/// while the rows glided. The label (content) is untouched by that pass.

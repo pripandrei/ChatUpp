@@ -544,23 +544,14 @@ extension FirebaseChatService
                                   increment: Bool,
                                   counter: Int? = nil) async throws
     {
-        var data: [String: FieldValue] = [:]
+        guard !participantsID.isEmpty else { return }
         
-        var counterValue = 0
-         
-        if let counter = counter
-        {
-            counterValue = increment ? counter : -counter
-        } else {
-            counterValue = increment ? +1 : -1
-        }
+        let delta = counter ?? 1
         
-        for id in participantsID
-        {
-            let fieldPath = "participants.\(id).\(ChatParticipant.CodingKeys.unseenMessagesCount.rawValue)"
-            data[fieldPath] = FieldValue.increment(Int64(counterValue))
-        }
-        try await chatDocument(documentPath: chatID).updateData(data)
+        try await updateUnseenMessagesCountUsingTransaction(for: participantsID,
+                                                            inChatWithID: chatID,
+                                                            counter: delta,
+                                                            shouldIncrement: increment)
     }
     
     func removeParticipant(participantID: String, inChatWithID chatID: String) async throws
@@ -717,7 +708,7 @@ extension FirebaseChatService
                 }
                 
                 var DBChangeObjects: [DatabaseChangedObject<Message>] = []
-                
+
                 if initialMessageIDs == nil
                 {
                     initialMessageIDs = Set(snapshot?.documents.compactMap { $0.documentID } ?? [])
@@ -875,7 +866,15 @@ extension FirebaseChatService
             }
         }
         
+        /// The limit must be applied: this overload backs the open-time
+        /// gapped-messages fetch, whose range (between the loaded slice's
+        /// last message and Realm's newest) can span almost the whole
+        /// unseen backlog when the newest saved message is the chats-list
+        /// recent message and the slice merely stopped at the bounded init
+        /// page. Unbounded, that range bulk-inserts the entire backlog
+        /// on open instead of paginating it.
         let messages = try await query
+            .limit(to: limit)
             .getDocuments(as: Message.self)
         return messages.sorted(by: { $0.timestamp < $1.timestamp })
     }

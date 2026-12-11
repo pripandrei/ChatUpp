@@ -28,7 +28,7 @@ class ChatParticipant: EmbeddedObject, Codable
 
         self.userID = userID
         self.isDeleted = isDeleted
-        self.unseenMessagesCount = unseenMessageCount
+        self.unseenMessagesCount = max(0, unseenMessageCount)
     }
     
     convenience required init(from decoder: Decoder) throws
@@ -38,7 +38,7 @@ class ChatParticipant: EmbeddedObject, Codable
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.userID = try container.decode(String.self, forKey: .userID)
         self.isDeleted = try container.decode(Bool.self, forKey: .isDeleted)
-        self.unseenMessagesCount = try container.decode(Int.self, forKey: .unseenMessagesCount)
+        self.unseenMessagesCount = max(0, try container.decode(Int.self, forKey: .unseenMessagesCount))
     }
     
     func encode(to encoder: Encoder) throws 

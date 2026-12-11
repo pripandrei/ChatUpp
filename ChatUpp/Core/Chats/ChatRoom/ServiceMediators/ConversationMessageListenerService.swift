@@ -103,22 +103,27 @@ final class ConversationMessageListenerService
             }.store(in: &cancellables)
     }
     
-    /// fetch potential gap of messages between starting and ending one
+    /// Fetch the chunk adjacent to the loaded slice, ascending from its
+    /// last message toward Realm's newest. Fetching descending from the
+    /// newest instead preloaded the FINAL chunk at the bottom, forcing
+    /// every later page to insert in the middle (above the viewport,
+    /// teleporting the offset mid-scroll). Bounded by the range overload's
+    /// limit; anything beyond one chunk paginates in normally.
     ///
     @MainActor
-    func fetchGappedMessages() async -> [Message]
+    func fetchGappedMessages(startingAfter anchorID: String) async -> [Message]
     {
         guard let chatID = conversation?.id,
-              let startFromMessageID = conversation?.getLastMessage()?.id,
-              let endMessageID = conversation?.getMessagesResults(ascending: false).prefix(2).last?.id
+              let endMessageID = conversation?.getLastMessage()?.id,
+              anchorID != endMessageID
         else { return [] }
         
         do {
             let messages = try await FirebaseChatService.shared.fetchMessagesFromChat(chatID: chatID,
-                                                                                      startingFrom: startFromMessageID,
+                                                                                      startingFrom: anchorID,
                                                                                       endingWith: endMessageID,
                                                                                       inclusive: false,
-                                                                                      fetchDirection: .descending)
+                                                                                      fetchDirection: .ascending)
             return messages
         } catch {
             print("Could not fetch messages gaps ",error)

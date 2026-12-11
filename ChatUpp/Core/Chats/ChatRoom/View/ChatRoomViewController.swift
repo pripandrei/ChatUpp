@@ -43,7 +43,12 @@ final class ChatRoomViewController: UIViewController
 
     private var pendingIndexPathForSeenStatusCheck: IndexPath?
     private var isNetworkPaginationRunning: Bool = false
+    private var isLocalPaginationRunning: Bool = false
     private var isCatchingUpWithRecentMessage: Bool = false
+    /// Latched on the user's first drag since open. Until then, layout-driven
+    /// `willDisplay` bursts (rows measured at both edges during batch applies
+    /// right after landing) must not masquerade as scroll-to-edge triggers.
+    private var didUserScrollSinceOpen: Bool = false
     
     private var dragableCell: MessageCellDragable?
     private var draggingCellOriginalCenter: CGPoint = .zero
@@ -71,19 +76,6 @@ final class ChatRoomViewController: UIViewController
     /// completion (`scrollViewDidEndScrollingAnimation`) can re-land the view
     /// on the real bottom edge - see `settleScrollAtNewestMessage`.
     private var isScrollingToNewestMessage: Bool = false
-    /// fade-in-on-insertion: the newest inserted cell while an animated
-    /// scroll-to-newest flight is running; its opacity is restored when
-    /// the flight lands so a reused instance can't resurface invisible
-    private var fadingInsertedCell: UITableViewCell?
-    /// the date pill of a freshly inserted section, held transparent
-    /// alongside `fadingInsertedCell` until the flight lands
-    private weak var fadingInsertedHeaderView: SectionDateHeaderView?
-    /// true while a freshly inserted section's date pill must start
-    /// transparent - armed by the insertion paths and consumed by
-    /// `willDisplayHeaderView` for headers realized only after the
-    /// insertion (e.g. the very first message of a fresh chat, whose
-    /// header is realized during the entrance animation itself)
-    private var headerInsertionFadePending = false
     private var messageFlightDisplayLink  : CADisplayLink?
     private var messageFlightStartOffsetY : CGFloat = 0
     private var messageFlightTargetOffsetY: CGFloat = 0
@@ -972,49 +964,68 @@ extension ChatRoomViewController
             return true
         }
         
-        if cell.frame.minY > visibleBottomY + 1
+        /// See FootNote.swift [30]
+        let systemTopInset = tableView.adjustedContentInset.top - tableView.contentInset.top
+        let availableHeight = tableView.bounds.height
+            - tableView.adjustedContentInset.bottom
+            - systemTopInset
+        let isShortContent = tableView.contentSize.height <= availableHeight
+
+        if !isShortContent, cell.frame.minY > visibleBottomY + 1
         {
             /// the row materialized well below the viewport (an inset collapse
             /// or offset compensation is mid-flight) - no reveal to perform,
-            /// the animated scroll to it is the whole entrance; the cell
-            /// starts transparent and fades in as the flight brings it into
-            /// view (see `scrollToNewestMessage(animated:flightDuration:)`)
-            cell.alpha = 0
-            fadingInsertedCell = cell
-            /// a freshly added section's date pill starts transparent too
-            /// and fades in with the cell once the flight lands - the
-            /// header may not be realized yet while it sits below the
-            /// viewport, in which case it simply arrives with the flight
-            if isNewSectionAdded {
-                /// arm the pill fade: applied to the header if it is
-                /// already realized, otherwise consumed by
-                /// `willDisplayHeaderView` when UIKit realizes it
-                /// while the flight brings it into view
-                headerInsertionFadePending = true
-                if let headerView = tableView.headerView(forSection: tableView.numberOfSections - 1) as? SectionDateHeaderView {
-                    headerView.beginInsertionFadeIn()
-                    fadingInsertedHeaderView = headerView
-                }
-            }
+            /// the animated scroll to it is the whole entrance
+            fadeInCellForFlight(cell, withNewSectionAdded: isNewSectionAdded, tableView: tableView)
             scheduleScrollToNewestFlight()
             return true
         }
         
         /// the normal send case: the table sits anchored at the bottom and the
         /// new row materialized exactly at the bottom edge, fully hidden.
-        /// The offset glides to the new bottom inside the same animation as
-        /// the cell's entrance: the whole conversation slides up as one
-        /// motion while the new message slides up into the space the shift
-        /// vacates. (Snapping the offset instead keeps the new cell's
-        /// entrance isolated, but leaves the pre-existing rows jumping up
-        /// without animation.)
+        /// The final geometry (flexible top inset + bottom offset) is landed
+        /// first, in this same runloop turn, and the entrance is then a pure
+        /// transform/alpha glide: the new cell (and a new section's date
+        /// header) slide up from below the input bar while the pre-existing
+        /// rows glide up by the height the insert took from them - one
+        /// motion. Animating `contentInset`/`contentOffset` themselves made
+        /// the date header launch from its pre-landing position and fly to
+        /// its resting spot detached from the message (see FootNote.swift [30]).
         
+        /// capture the pre-existing rows' visual positions BEFORE the final
+        /// geometry lands, so they can be glided up by transform afterwards
+        var previousRowPositions: [IndexPath: CGFloat] = [:]
+        for visibleIndexPath in tableView.indexPathsForVisibleRows ?? []
+        {
+            guard let visibleCell = tableView.cellForRow(at: visibleIndexPath) else { continue }
+            previousRowPositions[visibleIndexPath] = visibleCell.frame.minY - tableView.contentOffset.y
+        }
+
+        /// capture the pre-existing section headers' visual positions the
+        /// same way: an existing section's date header must glide with the
+        /// rows below it, otherwise landing the final geometry jumps the
+        /// pill straight to its resting spot while the rows slide up
+        var previousHeaderPositions: [Int: CGFloat] = [:]
+        for section in Set(previousRowPositions.keys.map(\.section)).sorted()
+        {
+            /// a brand-new section's header gets its own entrance below
+            if isNewSectionAdded, section == tableView.numberOfSections - 1 { continue }
+            guard let headerView = tableView.headerView(forSection: section) else { continue }
+            previousHeaderPositions[section] = headerView.frame.minY - tableView.contentOffset.y
+        }
+
+        /// land the final flexible-top-inset + bottom-offset geometry now,
+        /// in this same runloop turn - the entrance below is then pure
+        /// transform/alpha, and every view already sits at its resting spot
+        updateTopContentInsetToAnchorContentAtBottom()
+        tableView.contentOffset = CGPoint(x: tableView.contentOffset.x,
+                                          y: bottomOffsetY(for: tableView))
+        tableView.layoutIfNeeded()
+
         let cellTopInView = tableView.convert(cell.frame, to: rootView).minY
         let slideDistance = max(60, rootView.inputBarContainer.frame.minY - cellTopInView)
-        
+
         cell.transform = CGAffineTransform(translationX: 0, y: slideDistance)
-        /// the inserted row fades in alongside the slide - starts fully
-        /// transparent and reaches full opacity as the entrance lands
         cell.alpha = 0
 
         /// the date header of a freshly added section (new day / first message
@@ -1023,23 +1034,47 @@ extension ChatRoomViewController
         /// enters together with the insert instead of running its own delayed
         /// pass afterwards
         var newSectionHeaderView: UITableViewHeaderFooterView?
-        if isNewSectionAdded {
-            /// arm the pill fade even if the header is not realized yet:
-            /// on a fresh chat the very first header materializes only
-            /// during the entrance animation below, after this point -
-            /// `willDisplayHeaderView` then starts it transparent (and
-            /// this very animation, already running, carries its alpha
-            /// to 1 together with the cell)
-            headerInsertionFadePending = true
+        if isNewSectionAdded,
+           let headerView = tableView.headerView(forSection: tableView.numberOfSections - 1) {
+            newSectionHeaderView = headerView
+            /// the header shares the cell's slide translation - scale FIRST,
+            /// translate after, otherwise the scale shrinks the translation
+            /// to 10% and the pill launches near the bottom edge (see [30])
+            headerView.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
+                .concatenating(CGAffineTransform(translationX: 0, y: slideDistance))
+            /// the pill starts hidden and fades in inside the animation block
+            /// below (see FootNote.swift [30])
+            (headerView as? SectionDateHeaderView)?.setDatePillVisible(false, animated: false)
+        }
 
-            if let headerView = tableView.headerView(forSection: tableView.numberOfSections - 1) {
-                newSectionHeaderView = headerView
-                headerView.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
-                /// the pill fades in with the insert (starts transparent,
-                /// reaches full opacity as the entrance lands) - applied to
-                /// the pill content, never the header view itself (see
-                /// `SectionDateHeaderView.setDatePillVisible`)
-                (headerView as? SectionDateHeaderView)?.beginInsertionFadeIn()
+        /// the pre-existing rows glide up by transform: each starts shifted
+        /// down by the exact delta between its pre-landing and resting
+        /// visual positions, so the whole conversation moves as one motion
+        var glidingCells: [UITableViewCell] = []
+        for (previousIndexPath, previousVisualY) in previousRowPositions
+            where previousIndexPath != indexPath
+        {
+            guard let previousCell = tableView.cellForRow(at: previousIndexPath) else { continue }
+            let shift = previousVisualY - (previousCell.frame.minY - tableView.contentOffset.y)
+            if abs(shift) > 0.5
+            {
+                previousCell.transform = CGAffineTransform(translationX: 0, y: shift)
+                glidingCells.append(previousCell)
+            }
+        }
+
+        /// the pre-existing section headers glide with the same delta, so
+        /// an existing section's date pill moves together with its rows
+        /// instead of jumping to its resting spot when the geometry lands
+        var glidingHeaders: [UITableViewHeaderFooterView] = []
+        for (section, previousVisualY) in previousHeaderPositions
+        {
+            guard let headerView = tableView.headerView(forSection: section) else { continue }
+            let shift = previousVisualY - (headerView.frame.minY - tableView.contentOffset.y)
+            if abs(shift) > 0.5
+            {
+                headerView.transform = CGAffineTransform(translationX: 0, y: shift)
+                glidingHeaders.append(headerView)
             }
         }
 
@@ -1049,39 +1084,12 @@ extension ChatRoomViewController
         {
             cell.transform = .identity
             cell.alpha = 1
-
-            /// while the conversation is bottom-anchored the flexible top
-            /// content inset absorbs the inserted message(s) (gap shrink / push
-            /// up of the whole conversation). It has to run inside this same
-            /// animation: updating it after the animation - e.g. from the
-            /// completion via `settleScrollAtNewestMessage` - snaps the date
-            /// header (and the content around it) to the new position instantly
-            /// instead of moving along with the insert
-            self.updateTopContentInsetToAnchorContentAtBottom()
-
-            tableView.contentOffset = CGPoint(x: tableView.contentOffset.x,
-                                              y: self.bottomOffsetY(for: tableView))
+            glidingCells.forEach { $0.transform = .identity }
+            glidingHeaders.forEach { $0.transform = .identity }
 
             newSectionHeaderView?.transform = .identity
-            /// fade the pill in alongside the cell, synced with its
-            /// 0.1s-delayed entrance (label alpha - see
-            /// `SectionDateHeaderView`)
-            (newSectionHeaderView as? SectionDateHeaderView)?.animateInsertionFadeIn(duration: 0.3, delay: 0.1)
+            (newSectionHeaderView as? SectionDateHeaderView)?.setDatePillVisible(true, animated: true)
         } completion: { _ in
-            /// the entrance has landed - disarm the late-realization
-            /// flag and clear the pill's insertion fade state so normal
-            /// visibility reconciles apply again
-            self.headerInsertionFadePending = false
-            (newSectionHeaderView as? SectionDateHeaderView)?.cancelInsertionFadeIn()
-            /// a header realized late (fresh chat) was started
-            /// transparent by `willDisplayHeaderView` and animated by
-            /// the entrance above, but its fade state still blocks
-            /// reconciles - clear it if it is not the tracked header
-            if let lastSectionHeader = tableView.headerView(forSection: tableView.numberOfSections - 1) as? SectionDateHeaderView,
-               lastSectionHeader !== newSectionHeaderView {
-                lastSectionHeader.cancelInsertionFadeIn()
-            }
-
             /// self-sizing rows can refine heights while the offset glides -
             /// re-land on the true bottom once the entrance settles
             self.settleScrollAtNewestMessage()
@@ -1090,6 +1098,32 @@ extension ChatRoomViewController
         return true
     }
     
+    /// when the inserted row lands below the viewport the entrance is the
+    /// scroll flight itself - the row (and a brand-new section's date pill)
+    /// simply fade in over the flight's delay instead of sliding
+    private func fadeInCellForFlight(_ cell: UITableViewCell,
+                                     withNewSectionAdded isNewSectionAdded: Bool,
+                                     tableView: UITableView)
+    {
+        cell.alpha = 0
+
+        var headerView: SectionDateHeaderView?
+        if isNewSectionAdded,
+           let realizedHeader = tableView.headerView(forSection: tableView.numberOfSections - 1) as? SectionDateHeaderView
+        {
+            headerView = realizedHeader
+            realizedHeader.setDatePillVisible(false, animated: false)
+        }
+
+        UIView.animate(withDuration: 0.3,
+                       delay: 0.1,
+                       options: [.beginFromCurrentState])
+        {
+            cell.alpha = 1
+            headerView?.setDatePillVisible(true, animated: true)
+        }
+    }
+
     /// the flight must not race the input-bar / image-preview dismissal (a
     /// ~0.3s transition that also animates insets and offset) - when one is
     /// running, wait for it to finish before starting the animated scroll
@@ -1249,7 +1283,6 @@ extension ChatRoomViewController
             tableView.setContentOffset(CGPoint(x: tableView.contentOffset.x,
                                                y: bottomOffsetY(for: tableView)),
                                        animated: true)
-            fadeInInsertedCellIfNeeded()
             return
         }
         
@@ -1305,38 +1338,10 @@ extension ChatRoomViewController
             messageFlightDisplayLink?.invalidate()
             messageFlightDisplayLink = nil
             isScrollingToNewestMessage = false
-            fadeInInsertedCellIfNeeded()
             settleScrollAtNewestMessage()
         }
     }
     
-    /// an inserted newest cell that started transparent (the flight path
-    /// in `animateNewestCellInsertion`) fades to full opacity over the
-    /// scroll flight, so it is fully visible once the flight lands
-    private func fadeInInsertedCellIfNeeded()
-    {
-        if let cell = fadingInsertedCell {
-            fadingInsertedCell = nil
-            UIView.animate(withDuration: 0.3) {
-                cell.alpha = 1
-            }
-        }
-
-        if let headerView = fadingInsertedHeaderView {
-            fadingInsertedHeaderView = nil
-            headerInsertionFadePending = false
-            headerView.animateInsertionFadeIn(duration: 0.3)
-        } else if headerInsertionFadePending {
-            /// the flight brought a late-realized header (fresh chat)
-            /// into view - start its fade now that it exists
-            headerInsertionFadePending = false
-            if let headerView = rootView.tableView.headerView(
-                forSection: rootView.tableView.numberOfSections - 1) as? SectionDateHeaderView {
-                headerView.animateInsertionFadeIn(duration: 0.3)
-            }
-        }
-    }
-
     /// lands precisely on the bottom edge after a direct (non animated)
     /// scroll: self-sizing rows resolve their REAL heights only once they are
     /// laid out at the bottom position, after which the content size changes
@@ -1982,11 +1987,14 @@ extension ChatRoomViewController
         
         guard animated else {
             applyChanges()
+            reconcileSectionHeaderVisibilityAfterOffsetShift(animated: false)
             return
         }
         
         UIView.animate(withDuration: 0.27, delay: 0, options: [.curveEaseInOut]) {
             applyChanges()
+        } completion: { _ in
+            self.reconcileSectionHeaderVisibilityAfterOffsetShift(animated: false)
         }
     }
     
@@ -2029,6 +2037,8 @@ extension ChatRoomViewController
             /// viewport - during the animation the vacating top region renders
             /// blank, because those cells are already gone from the table
             /// while its offset presentation is still sliding across them.
+        } completion: { _ in
+            self.reconcileSectionHeaderVisibilityAfterOffsetShift(animated: true)
         }
     }
     
@@ -2078,6 +2088,7 @@ extension ChatRoomViewController
             /// is laid out by `changes()` instead, before the inset / offset
             /// are touched.
         } completion: { finished in
+            self.reconcileSectionHeaderVisibilityAfterOffsetShift(animated: false)
             completion?(finished)
         }
     }
@@ -2131,6 +2142,8 @@ extension ChatRoomViewController
         UIView.animate(withDuration: 0.15) {
             self.updateTableViewBottomInset(animated: false)
             tableView.setContentOffset(updatedContentOffset, animated: false)
+        } completion: { _ in
+            self.reconcileSectionHeaderVisibilityAfterOffsetShift(animated: false)
         }
     }
 }
@@ -2278,6 +2291,7 @@ extension ChatRoomViewController: UITableViewDelegate
     func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int)
     {
         view.isHidden = viewModel.conversationInitializationStatus == .inProgress
+        view.transform = .identity
         
         /// a freshly realized (or recycled) header comes back at default
         /// opacity 1 - reconcile it with the date-pill visibility rule (see
@@ -2291,23 +2305,6 @@ extension ChatRoomViewController: UITableViewDelegate
         let isOverlayPinnedHeader = tableView.rectForHeader(inSection: section).minY < viewportTopY - 0.5
         (view as? SectionDateHeaderView)?.setDatePillVisible(isScrollActive || !isOverlayPinnedHeader,
                                                              animated: false)
-
-        /// header realized late during a message insertion (e.g. the
-        /// first message of a fresh chat - no header existed when the
-        /// insertion armed the fade): start the pill transparent so it
-        /// fades in with the cell instead of popping in opaque. The fade
-        /// is also started right here: the header materializes during
-        /// the insertion animation's layout passes, after that
-        /// animation's block already ran, so the block cannot carry
-        /// this pill's alpha - without its own animation it would sit
-        /// transparent and then pop in when the entrance lands
-        if headerInsertionFadePending,
-           section == tableView.numberOfSections - 1,
-           let dateHeaderView = view as? SectionDateHeaderView {
-            dateHeaderView.beginInsertionFadeIn()
-            dateHeaderView.animateInsertionFadeIn(duration: 0.3)
-            fadingInsertedHeaderView = dateHeaderView
-        }
     }
     
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat
@@ -2373,12 +2370,6 @@ extension ChatRoomViewController: UITableViewDelegate
                    didEndDisplaying cell: UITableViewCell,
                    forRowAt indexPath: IndexPath)
     {
-        /// a cell that left the screen mid insertion-fade (scrolled away
-        /// before the flight landed) must not resurface invisible when
-        /// reused
-        cell.alpha = 1
-        if cell === fadingInsertedCell { fadingInsertedCell = nil }
-
         (cell as? StickerMessageCell)?.setVisible(false)
     }
     
@@ -2391,6 +2382,8 @@ extension ChatRoomViewController: UITableViewDelegate
         /// ticker and stays blank until it gets recycled by scrolling it
         /// off-screen and back.
         (cell as? StickerMessageCell)?.setVisible(true)
+        cell.alpha = 1
+        cell.transform = .identity
         
         /// memoize the resolved height so later applies estimate this row at
         /// its real height instead of a static guess (must run before the
@@ -2437,7 +2430,12 @@ extension ChatRoomViewController: UITableViewDelegate
             /// ascending order: index 0 is the OLDEST, the last index is the NEWEST.
             /// Both thresholds sit 6 items away from the edge of the list, so the
             /// page is always requested before its edge cell becomes visible.
-            if globalIndex >= totalItems - 6 && !viewModel.isLastMessageFromClusterTheMostRecentInChat
+            /// Suppressed until the user's first drag since open: batch-apply
+            /// layout passes display edge rows for measuring, which otherwise
+            /// fire both-direction triggers and jump the viewport on open.
+            guard didUserScrollSinceOpen else { return }
+
+            if globalIndex >= totalItems - 6 && !viewModel.isAscendingPaginationComplete
             {
                 paginateIfNeeded(ascending: true)
                 return
@@ -2504,9 +2502,18 @@ extension ChatRoomViewController: UITableViewDelegate
     private func paginateIfNeeded(ascending: Bool)
     {
         Task { @MainActor in
+            /// Single-flight guard (mirrors `isNetworkPaginationRunning`):
+            /// `willDisplay` spawns one task per edge cell, and concurrent
+            /// local pages race their snapshot applies + offset corrections,
+            /// drifting the viewport. Drop triggers while a chain is in
+            /// flight; the next edge display re-triggers if more is needed.
+            guard !self.isLocalPaginationRunning else { return }
+            self.isLocalPaginationRunning = true
+            defer { self.isLocalPaginationRunning = false }
+
             self.viewModel.isLocalPaginationActive = true
-            
-            if viewModel.paginateAdditionalLocalMessages(ascending: ascending)
+
+            if await viewModel.paginateAdditionalLocalMessages(ascending: ascending)
             {
                 applyPaginationChanges(didPrependMessages: !ascending)
                 
@@ -2518,6 +2525,19 @@ extension ChatRoomViewController: UITableViewDelegate
                         startAtMesssage: startMessage,
                         ascending: !ascending,
                         limit: ObjectsPaginationLimit.localMessages)
+                }
+
+                /// Chain stall: a page inserting rows above the viewport does
+                /// not re-fire `willDisplay` for the bottom cells that stayed
+                /// on screen, so a user parked at the bottom never triggers
+                /// the next chunk. Continue the chain while still at the
+                /// bottom (hopped async so the single-flight guard resets).
+                if ascending, !viewModel.isAscendingPaginationComplete,
+                   !isCatchingUpWithRecentMessage, isNewestIndexPathVisible()
+                {
+                    DispatchQueue.main.async {
+                        self.paginateIfNeeded(ascending: true)
+                    }
                 }
                 return
             }
@@ -2546,11 +2566,14 @@ extension ChatRoomViewController: UITableViewDelegate
     ///   and keeps the scroll momentum intact. A non animated apply must NOT
     ///   be used here: it re-builds the content synchronously like
     ///   `reloadData` does and stalls an ongoing scroll for a beat.
-    /// - for prepends the offset is shifted by the content size delta right
-    ///   after the apply (the batch update inserts the rows synchronously),
-    ///   i.e. exactly the height of the rows added above the visible area.
-    ///   On the inverted table UIKit kept the visible content anchored on
-    ///   its own; on a standard table the correction has to be done here.
+    /// - for prepends the offset is shifted by the anchor cell's rect delta
+    ///   right after the apply (the batch update inserts the rows
+    ///   synchronously), i.e. exactly the height of the rows added above the
+    ///   visible area. The content-size delta must NOT be used for this:
+    ///   pre-apply `contentSize` is built on estimated heights, which can
+    ///   collapse by thousands of points once rows measure for real, sending
+    ///   the correction wildly negative and clamping the viewport to the
+    ///   top (mirrors the remote path's anchor-cell correction).
     /// - See also FootNote.swift [16]: the 0-duration animation wrapper also
     ///   neutralizes UIKit's implicit "scroll to make the inserted cell
     ///   visible" behavior.
@@ -2561,17 +2584,34 @@ extension ChatRoomViewController: UITableViewDelegate
         let tableView = rootView.tableView
         let currentOffsetY = tableView.contentOffset.y
         let previousContentHeight = tableView.contentSize.height
-        
+        let anchorCell = tableView.indexPathsForVisibleRows?.min()
+            .flatMap { tableView.cellForRow(at: $0) }
+        let previousMinY = anchorCell.flatMap { cell -> CGFloat? in
+            guard let indexPath = tableView.indexPath(for: cell) else { return nil }
+            return tableView.rectForRow(at: indexPath).minY
+        }
+
         self.shouldIgnoreUnseenMessagesUpdate = true
-        
+
         UIView.animate(withDuration: 0.0)
         {
             self.dataSourceManager.configureSnapshot(animationType: .automatic)
         }
-        
+
         /// the batch update inserts the rows synchronously, so the offset can
-        /// be locked in the same tick, before the next frame is rendered
-        if didPrependMessages
+        /// be locked in the same tick, before the next frame is rendered.
+        /// Re-pin whenever an anchor exists, both directions: ascending
+        /// pages insert above the viewport when a middle chunk fills in,
+        /// and UIKit's implicit adjustment can lag a frame behind during
+        /// deceleration, flashing the inserted chunk.
+        if let anchorCell,
+           let previousMinY,
+           let newAnchorIndexPath = tableView.indexPath(for: anchorCell)
+        {
+            let newMinY = tableView.rectForRow(at: newAnchorIndexPath).minY
+            tableView.contentOffset.y = currentOffsetY + (newMinY - previousMinY)
+        }
+        else if didPrependMessages
         {
             tableView.contentOffset.y = currentOffsetY
                 + (tableView.contentSize.height - previousContentHeight)
@@ -2643,26 +2683,44 @@ extension ChatRoomViewController: UITableViewDelegate
                     {
                         self.shouldIgnoreUnseenMessagesUpdate = false
                         
-                        if direction == .descending
+                        /// Re-pin for BOTH directions: an ascending page can
+                        /// insert ABOVE the viewport (middle chunk filling
+                        /// in), and UIKit's implicit adjustment lags the
+                        /// batch commit by a frame during deceleration -
+                        /// flashing the inserted chunk for one frame.
+                        /// Absolute target from pre-captured values, so it
+                        /// is a no-op when UIKit already preserved position.
+                        if let anchorCell,
+                           let previousMinY,
+                           let newAnchorIndexPath = tableView.indexPath(for: anchorCell)
                         {
-                            if let anchorCell,
-                               let previousMinY,
-                               let newAnchorIndexPath = tableView.indexPath(for: anchorCell)
-                            {
-                                let newMinY = tableView.rectForRow(at: newAnchorIndexPath).minY
-                                tableView.contentOffset.y = currentOffsetY + (newMinY - previousMinY)
-                            }
-                            else
-                            {
-                                tableView.contentOffset.y = currentOffsetY
-                                    + (tableView.contentSize.height - previousContentHeight)
-                            }
+                            let newMinY = tableView.rectForRow(at: newAnchorIndexPath).minY
+                            tableView.contentOffset.y = currentOffsetY + (newMinY - previousMinY)
+                        }
+                        else if direction == .descending
+                        {
+                            tableView.contentOffset.y = currentOffsetY
+                                + (tableView.contentSize.height - previousContentHeight)
                         }
                         
                         self.updateTopContentInsetToAnchorContentAtBottom()
                         
                         CATransaction.commit()
                         self.isNetworkPaginationRunning = false
+
+                        /// Chain while parked at the bottom (see the local
+                        /// path in `paginateIfNeeded`): cells that stayed
+                        /// displayed across the insert never re-fire
+                        /// `willDisplay`, stalling the remaining chunks.
+                        if direction == .ascending,
+                           !self.viewModel.isAscendingPaginationComplete,
+                           !self.isCatchingUpWithRecentMessage,
+                           self.isNewestIndexPathVisible()
+                        {
+                            DispatchQueue.main.async {
+                                self.paginateIfNeeded(ascending: true)
+                            }
+                        }
                     }
                 }
             default:
@@ -2694,7 +2752,7 @@ extension ChatRoomViewController: UITableViewDelegate
         }
 
         guard !isCatchingUpWithRecentMessage,
-              !viewModel.isLastMessageFromClusterTheMostRecentInChat
+              !viewModel.isAscendingPaginationComplete
         else {
             scrollToNewestMessage(animated: true)
             return
@@ -2715,12 +2773,12 @@ extension ChatRoomViewController: UITableViewDelegate
             /// never stop the loop if `recentMessageID` keeps moving while
             /// new messages arrive during the fetch, so the page count must
             var pagesFetched = 0
-            while !self.viewModel.isLastMessageFromClusterTheMostRecentInChat,
+            while !self.viewModel.isAscendingPaginationComplete,
                   pagesFetched < 40
             {
                 /// local first: the remaining messages may already be in the db
                 self.viewModel.isLocalPaginationActive = true
-                if self.viewModel.paginateAdditionalLocalMessages(ascending: true)
+                if await self.viewModel.paginateAdditionalLocalMessages(ascending: true)
                 {
                     self.applyPaginationChanges(didPrependMessages: false)
                     self.viewModel.isLocalPaginationActive = false
@@ -2869,11 +2927,11 @@ extension ChatRoomViewController: UIScrollViewDelegate
         /// the table scrolled). No-op when no press is active.
         restorePressedCell()
 
+        didUserScrollSinceOpen = true
+
         /// the user took over the animated scroll flight - no automatic
-        /// landing correction should apply anymore; a pending insertion
-        /// fade still completes so the new message doesn't stay invisible
+        /// landing correction should apply anymore
         isScrollingToNewestMessage = false
-        fadeInInsertedCellIfNeeded()
         
         toggleSectionHeaderVisibility(isScrollActive: true)
     }
@@ -2942,6 +3000,22 @@ extension ChatRoomViewController
         return nil
     }
 
+    /// Re-applies the resting pill visibility after a programmatic
+    /// inset/offset shift settles (keyboard, sticker panel, input-bar
+    /// header, text line growth): such a shift can pin the header over the
+    /// viewport top (keyboard up) or return it to its natural position
+    /// (keyboard dismissed) without any scroll event, and `willDisplay`
+    /// is not re-fired for a header that merely un-floats - without this
+    /// the pill keeps its stale hidden/shown state until the next scroll.
+    /// `animated` is reserved for keyboard shifts: the sticker panel and
+    /// the other non-keyboard shifts apply the change instantly instead
+    private func reconcileSectionHeaderVisibilityAfterOffsetShift(animated: Bool)
+    {
+        let tableView = rootView.tableView
+        let isScrollActive = tableView.isTracking || tableView.isDragging || tableView.isDecelerating
+        toggleSectionHeaderVisibility(isScrollActive: isScrollActive, withAnimation: animated)
+    }
+    
     private func toggleSectionHeaderVisibility(isScrollActive: Bool, withAnimation: Bool = true)
     {
         let tableView = rootView.tableView
