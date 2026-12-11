@@ -1619,6 +1619,10 @@ extension ChatRoomViewModel
         nonisolated(unsafe) let unsafeReferencedMessage = referencedMessage
         if realmRefMessage == nil
         {
+            /// A group opened before joining has no Realm-backed
+            /// conversation, so the save below no-ops there; keep the
+            /// fetched message in memory for the reply views instead.
+            ReferencedMessageStore.shared.store(referencedMessage)
             await MainActor.run {
                 self.realmService?.addMessagesToConversationInRealm([unsafeReferencedMessage])
             }

@@ -8,7 +8,35 @@
 import Foundation
 import Combine
 
-//MARK: - View model for all types (text/image/audio...) of messages 
+/// Referenced (replied-to) messages fetched for chats that are never
+/// persisted locally — a group opened before joining. There is no
+/// Realm-backed conversation to save them into, so they are kept in
+/// memory for `MessageContentViewModel` to resolve its reply views.
+final class ReferencedMessageStore
+{
+    static let shared = ReferencedMessageStore()
+
+    private var messagesByID: [String: Message] = [:]
+    private let lock = NSLock()
+
+    private init() {}
+
+    func store(_ message: Message)
+    {
+        lock.lock()
+        defer { lock.unlock() }
+        messagesByID[message.id] = message
+    }
+
+    func message(withID messageID: String) -> Message?
+    {
+        lock.lock()
+        defer { lock.unlock() }
+        return messagesByID[messageID]
+    }
+}
+
+//MARK: - View model for all types (text/image/audio...) of messages
 
 final class MessageContentViewModel
 {
@@ -99,10 +127,13 @@ final class MessageContentViewModel
     
     private func setReferencedMessage(usingMessageID messageID: String)
     {
+        /// Realm first (the member path). A group opened before joining is
+        /// never persisted locally, so the fetched referenced message is
+        /// resolved from the in-memory store instead.
         let referencedMessage = RealmDatabase.shared.retrieveSingleObject(
             ofType: Message.self,
             primaryKey: messageID
-        )
+        ) ?? ReferencedMessageStore.shared.message(withID: messageID)
         self.referencedMessage = referencedMessage
     }
     
@@ -231,7 +262,10 @@ extension MessageContentViewModel
 {
     private func observeReplyToMessage()
     {
-        guard let replyMessage = referencedMessage else {return}
+        /// unmanaged referenced messages (group preview) never emit Realm
+        /// notifications, so there is nothing to observe
+        guard let replyMessage = referencedMessage,
+              replyMessage.realm != nil else {return}
         RealmDatabase.shared.observerObject(replyMessage)
             .sink { [weak self] objectUpdate in
                 guard let self else { return }
