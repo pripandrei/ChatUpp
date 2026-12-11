@@ -571,14 +571,13 @@ final class ChatRoomViewController: UIViewController
             .sink { [weak self] didBegin in
                 if didBegin && self?.rootView.stickerCollectionView != nil
                 {
+                    /// Panel removal itself is owned by
+                    /// `dismissStickerPanelAlongsideKeyboard`'s animation
+                    /// completion (keyboardWillShow) - the delayed removal +
+                    /// inset recomputation that used to run here ~1s after
+                    /// the switch only added a redundant layout pass in the
+                    /// middle of the user's next scroll.
                     self?.rootView.showStickerIcon()
-                    executeAfter(seconds: 1) {
-                        if self?.rootView.trailingItemState.item == .stickerItem
-                        {
-                            self?.rootView.removeStickerView()
-                            self?.updateTableViewBottomInset(animated: true)
-                        }
-                    }
                 }
             }
             .store(in: &subscriptions)
@@ -600,6 +599,7 @@ final class ChatRoomViewController: UIViewController
                     self.updateTableLayoutAlongsideStickerPanel(obscuringHeight: self.stickerPanelHeight)
                     {
                         self.rootView.updateInputBarBottomConstraint(toSize: -self.stickerPanelHeight)
+                        self.rootView.setBottomTransitionGlowVisible(true)
                     }
                     return
                 }
@@ -615,6 +615,7 @@ final class ChatRoomViewController: UIViewController
                 self.updateTableLayoutAlongsideStickerPanel(obscuringHeight: self.stickerPanelHeight)
                 {
                     self.rootView.updateInputBarBottomConstraint(toSize: -self.stickerPanelHeight)
+                    self.rootView.setBottomTransitionGlowVisible(true)
                 }
             }
             .store(in: &subscriptions)
@@ -665,9 +666,24 @@ final class ChatRoomViewController: UIViewController
             self.rootView.toggleGreetingViewPosition(up: true,
                                                      lineLift: self.greetingLineLift)
         }
-        
+
+        if rootView.stickerCollectionView != nil
+        {
+            dismissStickerPanelAlongsideKeyboard(notification)
+
+            /// The panel already raised the input bar and padded the table by
+            /// its height. When that matches the keyboard's rise (the measured
+            /// case) there is nothing to re-layout: running the keyboard
+            /// layout update anyway forces a synchronous layout pass over the
+            /// whole root view inside the animation block and freezes the
+            /// transition for a frame. Only a bar raised by the estimated
+            /// first-panel height needs reconciling to the real keyboard.
+            guard abs(-rootView.inputBarBottomConstraint.constant - keyboardRiseHeight) > 0.5 else { return }
+        }
+
         updateTableLayoutAlongsideKeyboard(notification) {
             self.rootView.updateInputBarBottomConstraint(toSize: -self.keyboardRiseHeight)
+            self.rootView.setBottomTransitionGlowVisible(true)
         }
     }
     
@@ -700,7 +716,22 @@ final class ChatRoomViewController: UIViewController
     {
         guard (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue != nil
         else { return }
-        guard self.rootView.stickerCollectionView == nil else { return }
+        guard self.rootView.stickerCollectionView == nil else
+        {
+            /// The keyboard is being swapped for the sticker panel: slide the
+            /// panel up from below in step with the keyboard's own dismiss
+            /// animation (it was pre-offset in `initiateStickersViewSetup`),
+            /// mirroring `dismissStickerPanelAlongsideKeyboard`. The glow
+            /// stays up - the panel replaces the keyboard in the same space.
+            if let stickerView = rootView.stickerCollectionView
+            {
+                let (duration, options) = keyboardAnimationParameters(from: notification)
+                UIView.animate(withDuration: duration, delay: 0, options: options) {
+                    stickerView.transform = .identity
+                }
+            }
+            return
+        }
         
         /// Message preview choreography: when the preview takes the keyboard
         /// away, the input bar follows it down to its resting bottom position
@@ -727,9 +758,10 @@ final class ChatRoomViewController: UIViewController
         {
             rootView.toggleGreetingViewPosition(up: false)
         }
-        
+
         updateTableLayoutAlongsideKeyboard(notification) {
             self.rootView.updateInputBarBottomConstraint(toSize: 0)
+            self.rootView.setBottomTransitionGlowVisible(false)
         }
     }
     
@@ -797,7 +829,33 @@ final class ChatRoomViewController: UIViewController
         {
             self.rootView.updateInputBarBottomConstraint(toSize: 0)
             self.rootView.stickerCollectionViewTopConstraint?.constant = 0.0
-        } completion: { _ in
+            self.rootView.setBottomTransitionGlowVisible(false)
+        } completion: { finished in
+            guard finished else { return }
+            self.rootView.removeStickerView()
+        }
+    }
+
+    /// Swapping the sticker panel for the keyboard: slide the panel down out
+    /// of the root view in step with the keyboard's own rise, then remove it.
+    /// Transform-only animation - no layout pass over the departing panel or
+    /// the table while the keyboard animates in. The keyboard window covers
+    /// the bottom of the app window as it rises, so the panel reads as being
+    /// pushed down and away by it, mirroring the keyboard's own motion.
+    private func dismissStickerPanelAlongsideKeyboard(_ notification: NSNotification)
+    {
+        guard let stickerView = rootView.stickerCollectionView else { return }
+
+        let distance = rootView.bounds.height - stickerView.frame.minY
+        let (duration, options) = keyboardAnimationParameters(from: notification)
+
+        UIView.animate(withDuration: duration, delay: 0, options: options) {
+            stickerView.transform = CGAffineTransform(translationX: 0, y: distance)
+            self.rootView.setBottomTransitionGlowVisible(true)
+        } completion: { finished in
+            /// A quick re-tap supersedes this animation (panel sliding back
+            /// up) - only remove the panel when the slide-down finished
+            guard finished else { return }
             self.rootView.removeStickerView()
         }
     }

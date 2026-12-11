@@ -5,55 +5,16 @@
 //  Created by Andrei Pripa on 9/17/25.
 //
 
+import UIKit
 
-import SwiftUI
-
-struct MessageTextViewTrailingItemView: View
+/// Icon state for the text view's trailing (sticker / keyboard) button,
+/// owned by ChatRoomRootView. Plain UIKit button - no SwiftUI hosting view
+/// in the input bar's layout path, and no tap disable timer: quick
+/// re-taps switch immediately (the panel/keyboard animations are
+/// interruptible via beginFromCurrentState).
+class TrailingItemState
 {
-    @ObservedObject var trailingItemState: TrailingItemState
-    var onTrailingItemChange: (MessageTextViewTrailingItem) -> Void
-    @State var isButtonDisabled: Bool = false
-    
-    var body: some View {
-        Button {
-            onTrailingItemChange(trailingItemState.item)
-            toggleTextViewItem()
-            
-            isButtonDisabled = true
-            
-            Task {
-                try await Task.sleep(for: .seconds(1))
-                isButtonDisabled = false
-            }
-        } label: {
-            ItemImage()
-        }
-        .disabled(isButtonDisabled)
-    }
-    
-    private func toggleTextViewItem()
-    {
-        withAnimation(.none) {
-            trailingItemState.item = (trailingItemState.item == .keyboardItem) ? .stickerItem : .keyboardItem
-        }
-    }
-    
-    private func ItemImage() -> some View {
-        let image = trailingItemState.item == .keyboardItem ? Image(systemName: "keyboard") : Image(.stickerIcon5)
-        let imageHeight = trailingItemState.item == .keyboardItem ? 17.0 : 23.0
-        let imageWidth  = trailingItemState.item == .keyboardItem ? 27.0 : 27.0
-        return image
-            .resizable()
-            .renderingMode(.template)
-            .frame(width: imageWidth, height: imageHeight)
-            .foregroundStyle(Color(ColorScheme.textFieldPlaceholderColor))
-    }
-}
-
-
-class TrailingItemState: SwiftUI.ObservableObject
-{
-    @Published var item: MessageTextViewTrailingItem = .stickerItem
+    var item: MessageTextViewTrailingItem = .stickerItem
 }
 
 enum MessageTextViewTrailingItem
@@ -61,8 +22,3 @@ enum MessageTextViewTrailingItem
     case stickerItem
     case keyboardItem
 }
-
-#Preview {
-    MessageTextViewTrailingItemView(trailingItemState: .init()) { _ in }
-}
-

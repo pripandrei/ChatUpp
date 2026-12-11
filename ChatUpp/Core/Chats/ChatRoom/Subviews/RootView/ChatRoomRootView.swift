@@ -34,8 +34,25 @@ final class ChatRoomRootView: UIView
     private(set) var stickerCollectionViewTopConstraint: NSLayoutConstraint?
 
     private(set) var stickerCollectionView: StickersPackCollectionView?
-    private var textViewTrailingItem: MessageTextViewTrailingItemView!
+
+    /// Translucent smoke gradient anchored to the input bar (see
+    /// `setupBottomTransitionGlow`): transparent just above the bar,
+    /// deepening to a see-through black haze below it - never opaque, so
+    /// messages show through dimmed. Faded in while the keyboard / panel
+    /// is up or animating, fully transparent at rest.
+    private let bottomTransitionGlowView = UIView()
+    private let bottomTransitionGlowLayer: CAGradientLayer = {
+        let layer = CAGradientLayer()
+        layer.colors = [UIColor.black.withAlphaComponent(0).cgColor,
+                        UIColor.black.withAlphaComponent(0.40).cgColor,
+                        UIColor.black.withAlphaComponent(0.68).cgColor,
+                        UIColor.black.withAlphaComponent(0.78).cgColor]
+        layer.locations = [0, 0.15, 0.4, 1]
+        return layer
+    }()
+    private var textViewTrailingItem: UIButton!
     private var textViewTrailingItemView: UIView!
+    private var textViewTrailingItemHeightConstraint: NSLayoutConstraint?
     let trailingItemState = TrailingItemState()
     private(set) var greetingView: GreetingView?
     
@@ -400,7 +417,9 @@ final class ChatRoomRootView: UIView
     override func layoutSubviews()
     {
         super.layoutSubviews()
-        
+
+        bottomTransitionGlowLayer.frame = bottomTransitionGlowView.bounds
+
         /// on iOS 26+ the glass buttons manage their own capsule shape -
         /// a manual layer.cornerRadius breaks the glass rendering, so the
         /// corner radius is only applied on older OS versions
@@ -422,6 +441,7 @@ final class ChatRoomRootView: UIView
     {
         setupTableViewConstraints()
         setupInputBarContainerConstraints()
+        setupBottomTransitionGlow()
         setupMessageTextViewConstraints()
         setupInputBarStackView()
         setupSendMessageBtnConstraints()
@@ -472,8 +492,30 @@ final class ChatRoomRootView: UIView
     }
     
     func showStickerIcon() {
-        trailingItemState.item = .stickerItem
-        textViewTrailingItem.isButtonDisabled = true
+        setTrailingItem(.stickerItem)
+    }
+
+    /// Updates the trailing button's icon + height for the given item.
+    /// Cheap UIKit-only work (setImage + one constraint constant), safe to
+    /// call mid keyboard/panel animations.
+    private func setTrailingItem(_ item: MessageTextViewTrailingItem)
+    {
+        trailingItemState.item = item
+
+        let image: UIImage?
+        let imageHeight: CGFloat
+        switch item
+        {
+        case .keyboardItem:
+            image = UIImage(systemName: "keyboard")?.withRenderingMode(.alwaysTemplate)
+            imageHeight = 17
+        case .stickerItem:
+            image = UIImage(named: "sticker_icon_5")?.withRenderingMode(.alwaysTemplate)
+            imageHeight = 23
+        }
+
+        textViewTrailingItem.setImage(image, for: .normal)
+        textViewTrailingItemHeightConstraint?.constant = imageHeight
     }
     
     // MARK: Private functions
@@ -814,36 +856,47 @@ extension ChatRoomRootView
 {
     private func setupTextViewTrailingItem()
     {
-        self.textViewTrailingItem = MessageTextViewTrailingItemView(trailingItemState: trailingItemState)
-        { [weak self] item in
-            guard let self else {return}
-            switch item
-            {
-            case .stickerItem:
-                guard self.stickerCollectionView == nil else {
-                    self.messageTextView.resignFirstResponder()
-                    return
-                }
-                self.initiateStickersViewSetup()
-                self.contentOffsetSubject.send()
-            case .keyboardItem: self.initiateKeyboardItem()
+        let button = UIButton(type: .system)
+        button.adjustsImageWhenHighlighted = false
+        button.tintColor = ColorScheme.textFieldPlaceholderColor
+        button.imageView?.contentMode = .scaleAspectFit
+        button.addTarget(self, action: #selector(trailingItemTapped), for: .touchUpInside)
+
+        self.textViewTrailingItem = button
+        self.textViewTrailingItemView = button
+        setTrailingItem(.stickerItem)
+
+        inputBarContainer.addSubview(button)
+
+        button.translatesAutoresizingMaskIntoConstraints = false
+
+        textViewTrailingItemHeightConstraint = button.heightAnchor.constraint(equalToConstant: 23)
+        NSLayoutConstraint.activate([
+            textViewTrailingItemHeightConstraint!,
+            button.widthAnchor.constraint(equalToConstant: 27),
+            button.trailingAnchor.constraint(equalTo: messageTextView.trailingAnchor, constant: -10),
+            button.centerYAnchor.constraint(equalTo: messageTextView.centerYAnchor),
+        ])
+    }
+
+    @objc private func trailingItemTapped()
+    {
+        let item = trailingItemState.item
+
+        switch item
+        {
+        case .stickerItem:
+            guard stickerCollectionView == nil else {
+                messageTextView.resignFirstResponder()
+                setTrailingItem(.keyboardItem)
+                return
             }
+            initiateStickersViewSetup()
+            contentOffsetSubject.send()
+        case .keyboardItem: initiateKeyboardItem()
         }
 
-        let hostingVC = UIHostingController(rootView: self.textViewTrailingItem)
-        let tailingView = hostingVC.view!
-        self.textViewTrailingItemView = tailingView
-        tailingView.backgroundColor = .clear
-        
-        inputBarContainer.addSubview(tailingView)
-        
-        tailingView.translatesAutoresizingMaskIntoConstraints = false
-        
-        NSLayoutConstraint.activate([
-            tailingView.trailingAnchor.constraint(equalTo: messageTextView.trailingAnchor, constant: -10),
-            tailingView.centerYAnchor.constraint(equalTo: messageTextView.centerYAnchor),
-//            tailingView.bottomAnchor.constraint(equalTo: messageTextView.bottomAnchor, constant: -3),
-        ])
+        setTrailingItem(item == .keyboardItem ? .stickerItem : .keyboardItem)
     }
     
     private func initiateStickersViewSetup()
@@ -863,15 +916,27 @@ extension ChatRoomRootView
             stickerCollectionView.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: -1),
         ])
         self.layoutIfNeeded()
+
+        /// Appearing over the dismissing keyboard (panel swap): start below
+        /// the root view so keyboardWillHide can slide the panel up in step
+        /// with the keyboard's own dismiss animation, mirroring how the
+        /// panel slides down when the keyboard comes back. From rest
+        /// (not first responder) no pre-offset - the input bar's rise
+        /// already reveals the panel as before.
+        if messageTextView.isFirstResponder
+        {
+            let distance = bounds.height - stickerCollectionView.frame.minY
+            stickerCollectionView.transform = CGAffineTransform(translationX: 0, y: distance)
+        }
     }
-    
+
     private func initiateKeyboardItem()
     {
+        /// No delayed sticker removal here anymore: keyboardWillShow slides
+        /// the panel down and removes it in the animation completion. A
+        /// delayed unconditional removal would kill a panel the user
+        /// quickly tapped back to within that second.
         messageTextView.becomeFirstResponder()
-        executeAfter(seconds: 1) { [weak self] in
-            guard self?.messageTextView.isFirstResponder == true else {return}
-            self?.removeStickerView()
-        }
     }
 }
 
@@ -984,6 +1049,39 @@ extension ChatRoomRootView
         inputBarHeader!.bottomAnchor.constraint(equalTo: inputBarContainer.topAnchor).isActive          = true
     }
     
+    /// Translucent smoke gradient behind the input bar and sticker panel,
+    /// Telegram-style: anchored to the input bar's top (24pt above it),
+    /// transparent there, deepening below the bar to a see-through black
+    /// haze (max ~78% alpha at the bottom - never opaque). While the
+    /// keyboard or panel is animating, table messages in the gap between
+    /// the bar and the rising panel/keyboard show through the smoke
+    /// dimmed and softened, so the panel emerges from the haze instead of
+    /// over fully readable messages. Alpha is driven by
+    /// ChatRoomViewController inside its keyboard / panel animation blocks
+    /// via `setBottomTransitionGlowVisible`; at rest it is fully transparent.
+    private func setupBottomTransitionGlow()
+    {
+        bottomTransitionGlowView.isUserInteractionEnabled = false
+        bottomTransitionGlowView.alpha = 0
+        bottomTransitionGlowView.layer.addSublayer(bottomTransitionGlowLayer)
+        insertSubview(bottomTransitionGlowView, belowSubview: inputBarContainer)
+
+        bottomTransitionGlowView.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            bottomTransitionGlowView.topAnchor.constraint(equalTo: inputBarContainer.topAnchor, constant: -24),
+            bottomTransitionGlowView.leadingAnchor.constraint(equalTo: self.leadingAnchor),
+            bottomTransitionGlowView.trailingAnchor.constraint(equalTo: self.trailingAnchor),
+            bottomTransitionGlowView.bottomAnchor.constraint(equalTo: self.bottomAnchor),
+        ])
+    }
+
+    /// Animatable with the surrounding UIView animation block - callers set
+    /// this inside their keyboard / panel animation changes.
+    func setBottomTransitionGlowVisible(_ visible: Bool)
+    {
+        bottomTransitionGlowView.alpha = visible ? 1 : 0
+    }
+
     private func setupTableViewConstraints() {
         self.addSubview(tableView)
         
