@@ -1,3 +1,0 @@
-# ChatUpp
-
-Work In Progress
