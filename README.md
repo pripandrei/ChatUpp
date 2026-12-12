@@ -25,9 +25,38 @@
 
 <h2 align="center">See it in action</h2>
 
-| https://github.com/user-attachments/assets/d3988d75-f602-436f-9739-35ce9d4585a5 | https://github.com/user-attachments/assets/0a1adab6-2853-473e-bd06-3d8b6a29521d | https://github.com/user-attachments/assets/e2a611f1-5aac-440c-a75c-ef8e29773ebd | https://github.com/user-attachments/assets/286624ca-bd28-4318-9041-29b4769305c5 |
-| :---: | :---: | :---: | :---: |
-| **Voice messages**<br>[▶ Watch demo](https://github.com/user-attachments/assets/d3988d75-f602-436f-9739-35ce9d4585a5) | **Stickers**<br>[▶ Watch demo](https://github.com/user-attachments/assets/0a1adab6-2853-473e-bd06-3d8b6a29521d) | **Reactions and replies**<br>[▶ Watch demo](https://github.com/user-attachments/assets/e2a611f1-5aac-440c-a75c-ef8e29773ebd) | **Join a group**<br>[▶ Watch demo](https://github.com/user-attachments/assets/286624ca-bd28-4318-9041-29b4769305c5) |
+<table>
+<tr>
+<td align="center" width="25%">
+<a href="https://github.com/user-attachments/assets/d3988d75-f602-436f-9739-35ce9d4585a5"><img src="assets/readme/hero/demos/audio.webp" alt="Voice messages demo" width="100%"></a>
+<br>
+<sub><b>Voice messages</b></sub>
+<br>
+<sub><a href="https://github.com/user-attachments/assets/d3988d75-f602-436f-9739-35ce9d4585a5">▶ Watch demo</a></sub>
+</td>
+<td align="center" width="25%">
+<a href="https://github.com/user-attachments/assets/0a1adab6-2853-473e-bd06-3d8b6a29521d"><img src="assets/readme/hero/demos/stickers_cut.webp" alt="Stickers demo" width="100%"></a>
+<br>
+<sub><b>Stickers</b></sub>
+<br>
+<sub><a href="https://github.com/user-attachments/assets/0a1adab6-2853-473e-bd06-3d8b6a29521d">▶ Watch demo</a></sub>
+</td>
+<td align="center" width="25%">
+<a href="https://github.com/user-attachments/assets/e2a611f1-5aac-440c-a75c-ef8e29773ebd"><img src="assets/readme/hero/demos/group_this.webp" alt="Reactions and replies demo" width="100%"></a>
+<br>
+<sub><b>Reactions and replies</b></sub>
+<br>
+<sub><a href="https://github.com/user-attachments/assets/e2a611f1-5aac-440c-a75c-ef8e29773ebd">▶ Watch demo</a></sub>
+</td>
+<td align="center" width="25%">
+<a href="https://github.com/user-attachments/assets/286624ca-bd28-4318-9041-29b4769305c5"><img src="assets/readme/hero/demos/join_group_.webp" alt="Join a group demo" width="100%"></a>
+<br>
+<sub><b>Join a group</b></sub>
+<br>
+<sub><a href="https://github.com/user-attachments/assets/286624ca-bd28-4318-9041-29b4769305c5">▶ Watch demo</a></sub>
+</td>
+</tr>
+</table>
 
 ## Contents
 
