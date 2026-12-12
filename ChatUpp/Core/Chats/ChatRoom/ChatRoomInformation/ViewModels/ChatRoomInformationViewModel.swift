@@ -5,7 +5,6 @@
 //  Created by Andrei Pripa on 3/19/25.
 //
 
-
 import SwiftUI
 
 final class ChatRoomInformationViewModel: SwiftUI.ObservableObject
@@ -38,9 +37,6 @@ final class ChatRoomInformationViewModel: SwiftUI.ObservableObject
         return RealmDatabase.shared.retrieveSingleObject(ofType: User.self, primaryKey: key)
     }()
     
-    /// Members other than the creator may never have downloaded the group
-    /// image, so fall back to storage when it is not cached locally. The
-    /// already cached chat-cell thumbnail is shown until the original loads.
     @MainActor
     func loadGroupImage() async
     {
@@ -89,7 +85,7 @@ extension ChatRoomInformationViewModel
             let newMemberIDs = Array(chat.participants
                 .filter { !self.members.map { $0.id }.contains($0.userID) }
                 .map { $0.userID }
-                .prefix(1)) // 1 - for testing purposes
+                .prefix(1))
             guard !newMemberIDs.isEmpty else {return}
             let members = try await FirestoreUserService.shared.fetchUsers(with: newMemberIDs)
             RealmDatabase.shared.add(objects: members)
@@ -120,7 +116,6 @@ extension ChatRoomInformationViewModel
     }
 }
 
-
 //MARK: - Leave group
 
 extension ChatRoomInformationViewModel
@@ -135,7 +130,6 @@ extension ChatRoomInformationViewModel
         let text = GroupEventMessage.userLeft.eventMessage
         let message = try await createMessage(messageText: text)
         
-        /// grab participants that needs to be updated (unseen messages total count increase)
         let otherUserIDs = Array(chat.participants
             .map(\.userID)
             .filter { $0 != authUserID })
@@ -177,8 +171,6 @@ extension ChatRoomInformationViewModel
             repliedTo: nil,
             type: .title
         )
-        
-//        try await FirebaseChatService.shared.createMessage(message: message, atChatPath: chat.id)
         
         return message
     }

@@ -7,10 +7,6 @@
 
 import UIKit
 
-//protocol ChatRoomDataSourceProviding {
-//    var messageClusters : [ChatRoomViewModel.MessageCluster] { get }
-//}
-
 protocol ChatRoomDataSourceProviding {
     var messageClusters : [MessageCluster] { get }
 }
@@ -31,21 +27,10 @@ final class ConversationDataSourceManager
     private var diffableDataSource: DataSource!
     private var tableView: UITableView
     
-    /// Skeleton display is driven by REAL rows in the diffable data source
-    /// rather than SkeletonView's data-source wrapper: the wrapper reloads the
-    /// whole table on every trait-collection pass (it swizzles
-    /// `traitCollectionDidChange`) and re-dequeues reuse-pool cells into
-    /// different rows, so the skeleton bars visibly "reset" their sizes while
-    /// the chat room waits for remote messages. Being ordinary diffable items,
-    /// skeleton rows produce EMPTY diffs on re-applies, so reloads are
-    /// geometric no-ops.
+    // See FootNote.swift - [102]
     private(set) var isSkeletonDisplayed = false
-    /// created once per skeleton session: stable identities keep every
-    /// re-apply a no-op diff
     private var skeletonCellViewModels: [MessageCellViewModel] = []
     private var skeletonSectionDate = Date()
-    /// shifts the deterministic skeleton bar widths so every chat room open
-    /// gets a fresh skeleton arrangement
     private let skeletonBarSeed = Int.random(in: 0...100_000)
     
     init(dataProvider: ChatRoomDataSourceProviding,
@@ -58,11 +43,6 @@ final class ConversationDataSourceManager
         self.diffableDataSource = makeDataSource()
         self.configureSnapshot()
     }
-    
-//    deinit
-//    {
-//        print("ConversationDataSourceManager deinit")
-//    }
     
     private func makeDataSource() -> DataSource
     {
@@ -84,7 +64,6 @@ final class ConversationDataSourceManager
             {
                 print("stop")
             }
-            
             
             if cellViewModel.message?.type == .title {
                 return self.dequeueMessageEventCell(for: indexPath, in: tableView, with: cellViewModel)
@@ -125,16 +104,13 @@ final class ConversationDataSourceManager
         }
     }
     
-    /// switches the table's content between skeleton placeholder rows and the
-    /// real message clusters; also (re)builds the stable skeleton items
     func setSkeletonDisplay(displayed: Bool)
     {
         if displayed
         {
             if skeletonCellViewModels.isEmpty
             {
-                /// match SkeletonView's own sizing: enough rows to fill the
-                /// table at the skeleton's 50pt estimated row height
+                // See FootNote.swift - [17]
                 let rowCount = max(8, Int(ceil(tableView.frame.height / 50.0)))
                 skeletonCellViewModels = (0..<rowCount).map { _ in
                     MessageCellViewModel(isSkeletonCell: true)
@@ -188,7 +164,6 @@ final class ConversationDataSourceManager
         diffableDataSource.snapshot().sectionIdentifiers.firstIndex(of: .date(date))
     }
 }
-
 
 //MARK: - Dequeue cell
 extension ConversationDataSourceManager
@@ -316,5 +291,3 @@ extension ConversationDataSourceManager
         case end
     }
 }
-
-

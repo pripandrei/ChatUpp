@@ -8,7 +8,6 @@
 import UIKit
 import YYText
 
-
 enum ComponentsContext {
     case incoming
     case outgoing
@@ -19,10 +18,7 @@ final class MessageComponentsView: UIView
     weak private var viewModel: MessageComponentsViewModel!
     private(set) var messageComponentsStackView: UIStackView = UIStackView()
     private var seenStatusMark = YYLabel()
-    /// the mark's width is reserved (the double check-mark icon is wider than
-    /// the single one) so that a seen-status change cannot alter the message
-    /// bubble's layout: a height change performed directly inside the cell
-    /// would desync the table view's cached row heights / content size
+    // See FootNote.swift - [93]
     private var seenStatusMarkWidthConstraint: NSLayoutConstraint!
     static let seenStatusMarkReservedWidth: CGFloat = 14
     private var editedLabel: UILabel = UILabel()
@@ -38,11 +34,6 @@ final class MessageComponentsView: UIView
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
-//    deinit
-//    {
-//        print("components were deinit")
-//    }
     
     private func setupMessageComponentsStackView()
     {
@@ -64,7 +55,6 @@ final class MessageComponentsView: UIView
             .constraint(equalToConstant: 0)
         seenStatusMarkWidthConstraint.isActive = true
         
-        
         NSLayoutConstraint.activate([
             messageComponentsStackView.trailingAnchor.constraint(equalTo: trailingAnchor),
             messageComponentsStackView.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -75,7 +65,6 @@ final class MessageComponentsView: UIView
     
     private func setupEditedLabel()
     {
-//        messageComponentsStackView.insertArrangedSubview(editedLabel, at: 0)
         editedLabel.font = UIFont(name: "Helvetica", size: 12)
     }
     
@@ -88,7 +77,7 @@ final class MessageComponentsView: UIView
         super.layoutSubviews()
 
         updateStackViewComponentsAppearance()
-        configureMessageSeenStatus() // if color of seen status changes, we need to call again
+        configureMessageSeenStatus()
     }
     
     private func updateStackViewComponentsAppearance()

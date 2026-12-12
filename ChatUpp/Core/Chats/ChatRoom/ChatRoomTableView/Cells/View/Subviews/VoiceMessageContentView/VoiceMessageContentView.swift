@@ -63,7 +63,6 @@ final class VoiceMessageContentView: ContainerView, RelayoutNotifying
     
     deinit
     {
-//        print("deinit voice message content view")
         cancellables.forEach { cancelable in
             cancelable.cancel()
         }
@@ -71,8 +70,6 @@ final class VoiceMessageContentView: ContainerView, RelayoutNotifying
         messageComponentsView.cleanupContent()
         reactionUIView = nil
     }
-    
-    // setup self
     
     private func setupSelf()
     {
@@ -101,8 +98,6 @@ final class VoiceMessageContentView: ContainerView, RelayoutNotifying
         }
     }
     
-    // Bindings
-    
     private func setupBings()
     {
         viewModel.messagePropertyUpdateSubject
@@ -122,7 +117,6 @@ final class VoiceMessageContentView: ContainerView, RelayoutNotifying
         guard let view = UIHostingController(rootView: playbackControlPanel).view else {return}
         self.playbackControlPanelUIView = view
         view.backgroundColor = .clear
-//        view.isOpaque = true
         
         addArrangedSubview(view)
         
@@ -262,4 +256,3 @@ extension VoiceMessageContentView
         messageSenderNameLabel.text = viewModel.messageSender?.name
     }
 }
-

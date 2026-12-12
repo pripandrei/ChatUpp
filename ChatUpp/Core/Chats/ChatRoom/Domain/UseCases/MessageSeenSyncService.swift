@@ -7,16 +7,9 @@
 
 import Foundation
 
-
 actor MessageSeenSyncService
 {
-    /// Returns `(updated, span)`: the number of messages marked as seen, and
-    /// the total count of messages scanned from the trigger message down to
-    /// the last marked one (already-seen messages in between are included).
-    /// The span - not the updated count - is what the remote update must
-    /// cover: the group-chat remote query has no "unseen" filter, so limiting
-    /// it to the updated count alone would skip messages whenever some
-    /// newer messages were already seen (leaving unseen "holes" behind).
+    // See FootNote.swift - [65]
     func updateLocally(chat: ThreadSafe<Chat>,
                        authUserID: String,
                        isGroup: Bool,
@@ -40,9 +33,7 @@ actor MessageSeenSyncService
             .filter(predicate)
             .sorted(byKeyPath: "timestamp", ascending: false)
         
-        /// no early break on the first already-seen message: a previously
-        /// created "hole" (older unseen message below newer seen ones) would
-        /// stop the scan and those messages would stay unseen forever
+        // See FootNote.swift - [66]
         var updatedCount: Int = 0
         var span: Int = 0
         
@@ -72,10 +63,7 @@ actor MessageSeenSyncService
         guard limit > 0 else {return}
         Task
         {
-            /// the local db is already marked as seen at this point, so a
-            /// failed remote write would never be retried by any future
-            /// local sync (they all report "nothing to update") - retry a
-            /// few times before giving up, same as the unseen counter does
+            // See FootNote.swift - [67]
             for attempt in 0..<3
             {
                 do {
@@ -97,4 +85,3 @@ actor MessageSeenSyncService
         }
     }
 }
-

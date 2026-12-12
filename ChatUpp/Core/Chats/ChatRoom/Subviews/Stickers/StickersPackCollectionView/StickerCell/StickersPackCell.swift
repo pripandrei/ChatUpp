@@ -7,7 +7,6 @@
 
 import UIKit
 
-
 final class StickersPackCell: UICollectionViewCell, FrameTickRecievable
 {
     static let reuseID = "StickersPackCell"
@@ -31,7 +30,6 @@ final class StickersPackCell: UICollectionViewCell, FrameTickRecievable
 
     deinit {
         cleanup(destroyBuffer: true)
-//        print("StickersPackCell deinit")
     }
 
     // MARK: Setup
@@ -67,12 +65,6 @@ final class StickersPackCell: UICollectionViewCell, FrameTickRecievable
     func didReceiveFrameTick(deltaTime: CFTimeInterval)
     {
         guard isVisible, !isRendering else { return }
-
-        //  Drop frames if renderer lags
-//        if CACurrentMediaTime() - lastRenderTime < (1.0 / 60.0)
-//        {
-//            return
-//        }
 
         lastRenderTime = CACurrentMediaTime()
         isRendering = true

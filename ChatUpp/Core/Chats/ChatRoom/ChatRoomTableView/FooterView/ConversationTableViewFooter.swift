@@ -5,20 +5,14 @@
 //  Created by Andrei Pripa on 5/13/24.
 //
 
-
 import UIKit
-
 
 //MARK: - Conversation Section header
 
 final class SectionDateHeaderView: UITableViewHeaderFooterView
 {
     private var dateLabel: DateFooterLabel!
-    /// true while the pill is fading in as part of a message insertion:
-    /// external visibility reconciles (`willDisplayHeaderView`,
-    /// `toggleSectionHeaderVisibility`) must not override the fade -
-    /// they run during the insertion animation's layout passes and
-    /// would snap the pill straight to its resting alpha
+    // See FootNote.swift - [30]
     private var isInsertionFadeInProgress = false
     
     override init(reuseIdentifier: String?) {
@@ -31,22 +25,14 @@ final class SectionDateHeaderView: UITableViewHeaderFooterView
         fatalError("init(coder:) has not been implemented")
     }
     
-    /// The pill's visibility must be controlled on the CONTENT (the date
-    /// label), never on the header view itself: UITableView's floating-header
-    /// machinery (`_updateIsFloating...`) resets the header view's alpha to 1
-    /// on every layout pass, silently discarding any opacity / alpha applied
-    /// to the header (see `toggleSectionHeaderVisibility`).
+    // See FootNote.swift - [30]
     func setDatePillVisible(_ visible: Bool, animated: Bool)
     {
         guard !isInsertionFadeInProgress else { return }
 
         if animated
         {
-            /// an explicit UIView.animate animation is used here on purpose:
-            /// implicit CATransaction-based animations get suppressed when the
-            /// change happens inside UIKit's scroll-event transaction (delegate
-            /// callbacks of an active scroll run with layer actions disabled),
-            /// which collapsed the fade to an instant jump
+            // See FootNote.swift - [103]
             UIView.animate(withDuration: 0.35) {
                 self.dateLabel.alpha = visible ? 1.0 : 0.0
             }
@@ -57,8 +43,6 @@ final class SectionDateHeaderView: UITableViewHeaderFooterView
         }
     }
     
-    /// starts the insertion fade-in: the pill goes fully transparent and
-    /// ignores visibility reconciles until the fade lands
     func beginInsertionFadeIn()
     {
         isInsertionFadeInProgress = true
@@ -66,8 +50,6 @@ final class SectionDateHeaderView: UITableViewHeaderFooterView
         dateLabel.alpha = 0
     }
 
-    /// fades the pill from transparent to full opacity - the date
-    /// counterpart of the inserted cell's fade-in
     func animateInsertionFadeIn(duration: TimeInterval = 0.3, delay: TimeInterval = 0)
     {
         guard isInsertionFadeInProgress else { return }
@@ -84,9 +66,6 @@ final class SectionDateHeaderView: UITableViewHeaderFooterView
         }
     }
 
-    /// ends a pending insertion fade at full opacity (the insertion
-    /// animation finished or was interrupted) - no-op once the fade
-    /// has landed or the view was reused for another section
     func cancelInsertionFadeIn()
     {
         guard isInsertionFadeInProgress else { return }
@@ -117,10 +96,7 @@ final class SectionDateHeaderView: UITableViewHeaderFooterView
         dateLabel.centerYAnchor.constraint(equalTo: contentView.centerYAnchor).isActive = true
     }
     
-    /// Offsets the pill itself, never the header view: the table's header
-    /// layout pass resets the header view's transform (like its alpha, see
-    /// `setDatePillVisible`) on every pass, so gliding the header view
-    /// snaps the pill to its resting spot - see FootNote.swift [30]
+    // See FootNote.swift - [30]
     func setDateLabelVerticalOffset(_ offset: CGFloat)
     {
         dateLabel.transform = CGAffineTransform(translationX: 0, y: offset)

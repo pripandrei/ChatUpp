@@ -145,7 +145,6 @@ final class TextImageMessageCell: UITableViewCell
         messageLayoutConfiguration = layoutConfiguration
         contentViewModel = viewModel.messageContainerViewModel!
         
-        // Set background color
         containerView.backgroundColor = cellViewModel.messageAlignment == .right
         ?
         ColorScheme.outgoingMessageBackgroundColor : ColorScheme.incomingMessageBackgroundColor
@@ -217,7 +216,6 @@ final class TextImageMessageCell: UITableViewCell
         
         self.messageImageView = imageView
         
-//        let index = messageLayoutConfiguration.shouldShowSenderName ? 1 : 0
         containerView.addArrangedSubview(imageView, padding: padding, at: 0)
         containerView.containerStackView.sendSubviewToBack(imageView)
         
@@ -257,7 +255,6 @@ final class TextImageMessageCell: UITableViewCell
             return
         }
         
-        // Create fresh every time (matches your pattern for messageLabel, messageImageView)
         let margins: UIEdgeInsets = .init(top: 2, left: 0, bottom: 4, right: 0)
         self.replyToMessageStackView = ReplyToMessageStackView(margin: margins)
         
@@ -488,11 +485,7 @@ final class TextImageMessageCell: UITableViewCell
     
     private func updateMessage(fieldValue: MessageObservedProperty)
     {
-        /// seen status updates only swap the check-mark icon (the mark's width
-        /// is reserved, so the cell's height cannot change): applied
-        /// immediately, without the 1s delay below (which exists for the
-        /// edited-text reveal animation) and without `onRelayoutNeeded` - the
-        /// table's cached row heights / content size must stay in sync
+        // See FootNote.swift - [88]
         switch fieldValue
         {
         case .messageSeen, .seenBy:
@@ -692,10 +685,6 @@ final class TextImageMessageCell: UITableViewCell
         }
     }
     
-//    deinit
-//    {
-//        print(String(describing: Self.self), "deallocated")
-//    }
 }
 
 // MARK: - Avatar Management
@@ -788,7 +777,7 @@ extension TextImageMessageCell {
 extension TextImageMessageCell: TargetPreviewable
 {
     var contentContainer: UIView! {
-        return containerView // fix this TargetPreviewable
+        return containerView
     }
 }
 extension TextImageMessageCell: MessageCellSeenable {}

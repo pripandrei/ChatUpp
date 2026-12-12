@@ -5,7 +5,6 @@
 //  Created by Andrei Pripa on 5/9/24.
 //
 
-//import Foundation
 import UIKit
 import Combine
 
@@ -45,18 +44,14 @@ final class InputBarTextViewDelegate: NSObject, UITextViewDelegate
     func textViewDidChange(_ textView: UITextView)
     {
         textView.text.isEmpty != isTextViewEmpty ? self.isTextViewEmpty.toggle() : ()
-//        self.textViewEmptyStateSubject.send(textView.text.isEmpty)
         
-        // because textView height constraint priority is .required
-        // new line will not occur and height will not change
-        // so we need to calculate height ourselves using calculateTextViewFrameSize
+        // See FootNote.swift - [111]
         let textViewFrameSize = calculateTextViewFrameSize(textView)
         var numberOfLines     = numberOfLines(in: textView, fittingSize: textViewFrameSize)
 
         guard numberOfLines != self.messageTextViewNumberOfLines || _invalidateTextViewSize == true
         else {return}
 
-        // in case user paste text that exceeds 5 lines
         if numberOfLines > 4
         {
             let singleLineHeight        = textView.textContainerInset.top
@@ -98,9 +93,7 @@ extension InputBarTextViewDelegate
         return numberOfLines(in: textView, fittingSize: textViewFrameSize)
     }
 
-    /// line count derived from the content height alone (vertical insets
-    /// excluded), rounded so sub-pixel `sizeThatFits` deviations can't
-    /// shift the count
+    // See FootNote.swift - [112]
     private func numberOfLines(in textView: UITextView, fittingSize size: CGSize) -> Int
     {
         let contentHeight = size.height
@@ -122,9 +115,7 @@ extension InputBarTextViewDelegate
     
     func invalidateTextViewSize(immediately: Bool = false) {
         _invalidateTextViewSize = true
-        /// the 0.1s delay keeps the height animation aligned with the debounced
-        /// table adjustment while typing - the send path collapses without it
+        // See FootNote.swift - [113]
         _pendingHeightAnimationDelay = immediately ? 0 : 0.1
     }
 }
-

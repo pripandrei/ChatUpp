@@ -16,9 +16,7 @@ struct WaveformScrubber: View
     var samples: [Float]
     var filledColor: Color
     var unfilledColor: Color
-    /// Invoked as soon as a horizontal scrub drag begins, before any seek is
-    /// applied - lets the owning cell revert its press-in feedback so the
-    /// rewind takes priority over the message preview.
+    // See FootNote.swift - [100]
     var onDragBegan: (() -> Void)?
     var onSeek: ((CGFloat) -> Void)?
     
@@ -28,14 +26,12 @@ struct WaveformScrubber: View
             let width = geo.size.width
             let height = geo.size.height
             
-            // Calculate bar width and spacing based on available width
             let totalBars = CGFloat(samples.count)
             let barWidth = totalBars > 0 ? width / (totalBars * 1.5) : 0
             let spacing = barWidth * 0.5
             
             ZStack(alignment: .leading)
             {
-                // Unfilled waveform (background)
                 WaveformShape(
                     samples: samples,
                     spacing: Float(spacing),
@@ -44,7 +40,6 @@ struct WaveformScrubber: View
                 .fill(unfilledColor)
                 .frame(width: width, height: height)
                 
-                // Filled waveform (foreground) - masked by progress
                 WaveformShape(
                     samples: samples,
                     spacing: Float(spacing),
@@ -100,7 +95,6 @@ fileprivate struct WaveformShape: Shape
                     height: height
                 )
                 
-                // Add rounded rectangle
                 path.addRoundedRect(in: barRect, cornerSize: CGSize(width: 3, height: 3))
                 
                 x += CGFloat(spacing + width)
@@ -184,7 +178,6 @@ struct HorizontalDragView: UIViewRepresentable
             
             let velocity = pan.velocity(in: view)
             
-            // Only begin if horizontal velocity is greater than vertical
             return abs(velocity.x) > abs(velocity.y)
         }
         
@@ -193,9 +186,7 @@ struct HorizontalDragView: UIViewRepresentable
             shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
         ) -> Bool
         {
-            // Don't recognize simultaneously - exclusive horizontal control
             return false
         }
     }
 }
-

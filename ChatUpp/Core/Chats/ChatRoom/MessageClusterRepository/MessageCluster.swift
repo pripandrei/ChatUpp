@@ -31,4 +31,3 @@ struct MessageCluster: Hashable
         lhs.id == rhs.id
     }
 }
-

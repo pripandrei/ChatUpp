@@ -28,6 +28,8 @@
 /// before fetching and inserting messages
 /// (some times messages are fetched and inserted in table view
 /// faster than scroll is finished, resulting in a glitch)
+/// Gate applies in both branches; the scroll-to-bottom branch previously left it open, letting
+/// forced pagination prepend mid-scroll and shift the table.
 
 //MARK: - [4].
 /// There are two listeners that are set to recent message
@@ -61,6 +63,9 @@
 /// before synchronization with local was made,
 /// but we still can grab last message and listen up from it by id
 /// (or timestamp if last message was removed. See how addListenerToUpcomingMessages works)
+/// Extra: Realm participant count lags chats-list sync; on cold start a stale-low count would
+/// anchor the listener at Realm's newest saved message, bulk-delivering the unseen backlog instead
+/// of paginating. Attach only when the loaded window's last message equals Realm's newest saved.
 
 //MARK: - [8].
 /// When we don't posses the range of messages from the last paginated one, till the chat recent message,
@@ -115,12 +120,24 @@
 /// Pagination preserves the visible cell's relative offset after new rows or
 /// sections are inserted above the current viewport.
 ///
+/// ChatRoom specifics: capture anchored-at-bottom BEFORE the apply (arriving rows below the
+/// viewport erase bottom-offset evidence afterward); .top gap-fills are excluded (own offset
+/// compensation). Send path: entrance is owned entirely by animateNewestCellInsertion; an animated
+/// insert at resting offset lands mid-screen, not pinned above the input bar. Local pagination
+/// only: the 0-duration animated apply preserves scroll momentum (a non-animated apply stalls like
+/// reloadData); shift offset by the anchor-cell rect delta, never the contentSize delta (pre-apply
+/// estimates can collapse by thousands of points, clamping the viewport to the top). Remote
+/// pagination only: the 0-duration wrapper does NOT reliably suppress UIKit's implicit scroll here;
+/// only a CATransaction with disabled actions did; correct the offset inside the apply completion
+/// from the anchor's new rect.
 
 //MARK: - [17]
 //
 // Reference: skeletonView requires for estimatedRowHeight to have a value
 // so we set it to work, and disable after,
 // to prevent other glitch related to rows when adding reaction
+/// Skeleton rowCount = max(8, ceil(height/50)) fills the viewport at SkeletonView's 50pt estimated
+/// row height.
 
 //MARK: - [18]
 //
@@ -172,6 +189,8 @@
 /// A word starts either at the beginning of the name (startsWith) or right after
 /// a space (stringContains " word"). Plain string functions are used because
 /// Firestore's server-side regex validator rejects some RE2 constructs.
+/// Also applies to nickname, not only name: "n"/"la" match "Navier Lago", but "v"/"go"/"vie" do
+/// not.
 
 //MARK: - [26]
 /// if last seen is fetched from Realtime database, it will be of type double
@@ -237,3 +256,587 @@
 /// every pass, so a transform on the header snapped back to the resting
 /// position on the first layout pass of the animation - the pill jumped
 /// while the rows glided. The label (content) is untouched by that pass.
+/// Pill rules: a pill at its section's own start is always visible; a pill pinned over the viewport
+/// top is visible only while scrolling and fades at rest; apply visibility to the header's content,
+/// not the header view. willDisplayHeaderView/toggleSectionHeaderVisibility reconciliations during
+/// insertion layout passes must not override an in-progress pill fade, else the pill snaps to
+/// resting alpha.
+
+//MARK: - [31].
+/// Standard (non-inverted) table: row/section 0 is the OLDEST message, last row newest; table
+/// pinned full-screen, input bar overlays its bottom edge. Bottom insets (not inversion) keep the
+/// newest visible; do not assume flipped geometry.
+
+//MARK: - [32].
+/// Feed each message's last self-sized height back as its estimate. Without it every apply
+/// re-estimates off-screen rows from static guesses, contentSize swings hundreds of points per
+/// update, and the offset drifts off the bottom anchor.
+
+//MARK: - [33].
+/// Run finalizeConversationSetup() at most once: the debounced status subscription and
+/// viewDidLayoutSubviews can both observe .finished. Re-running re-applies the snapshot and
+/// re-scrolls (table shifts back and forth on open).
+
+//MARK: - [34].
+/// Set only after setupController() completes. viewDidLayoutSubviews can fire mid-setup via a
+/// forced layoutIfNeeded with a fresh chat already .finished; without this guard
+/// finalizeConversationSetup runs before dataSourceManager exists.
+
+//MARK: - [35].
+/// Initial landing targets estimated heights; real self-sized heights then cascade in over
+/// following frames, moving contentSize hundreds of points. UIKit compensation strands the viewport
+/// off its anchor (newest cut below fold), so re-land on the anchor on every offset change until
+/// stable.
+
+//MARK: - [36].
+/// Reveal/bottom-flight only when anchored at the bottom. UIKit visibility also counts cells under
+/// the input bar, so the anchored check must use the actual visible bottom; otherwise a slightly
+/// scrolled-up user teleports to bottom on every remote arrival.
+
+//MARK: - [37].
+/// Entrance flow owns the flexible top-inset shrink (lands in settleScrollAtNewestMessage).
+/// Shrinking here while resting on the old larger inset pushes the minimum offset above the current
+/// offset; next layout clamps instantly (un-animated upward jump before the entrance).
+
+//MARK: - [38].
+/// Keyboard frame changes while already up (emoji picker, input-mode switch, hardware/floating
+/// keyboard) do not reliably re-fire keyboardWillShow. Re-align bar/bottom padding here with the
+/// keyboard animation; pure shows stay with keyboardWillShow, which fires after this.
+
+//MARK: - [39].
+/// Chat deleted remotely while room is open: tear the room down before local chat data removal,
+/// otherwise accesses to invalidated Realm objects crash.
+
+//MARK: - [40].
+/// Badge reveal uses cross-dissolve, not opacity animation: a visual-effect view under group
+/// opacity <1 renders blank, wiping the button's glass background.
+
+//MARK: - [41].
+/// Never remove rows via an animated diffable apply: removal vs flexible-top-inset update
+/// (contentSize shrink) land in indeterminate order, leaving final offset wrong and survivors'
+/// shift unpredictable. Apply instantly, land inset/offset deterministically, glide survivors from
+/// pre-removal positions.
+
+//MARK: - [42].
+/// Flight target is computed once from a contentSize still containing estimates for rows skipped
+/// mid-scroll. As the flight loads cells, real heights move the true bottom but setContentOffset
+/// never re-targets, ending short; re-land via settleScrollAtNewestMessage on completion.
+
+//MARK: - [43].
+/// Drive the flight offset frame-by-frame via CADisplayLink, not UIView.animate + layoutIfNeeded:
+/// inside an animation context cells' own layout animates too, and messages scrolled in mid-flight
+/// appeared with invisible content.
+
+//MARK: - [44].
+/// Short content pins to the bottom above the input bar via a flexible TOP inset (empty space
+/// above). Minimum offset then equals bottomOffsetY, so all scroll/landing/keyboard anchoring works
+/// unchanged.
+
+//MARK: - [45].
+/// Bring the bottom inset to the collapsed bar height inside the same 0.15s animation as the bar
+/// collapse, resetting offset to its pre-clamp value in the same transaction. The inset alone makes
+/// the scroll view clamp the bottom-anchored offset instantly (content jump).
+
+//MARK: - [46].
+/// Defer the whole insertion (snapshot apply + reveal) until the 0.15s input-collapse settles:
+/// collapse moves the table while a reveal runs and the animations fight over offset (message pops
+/// to final). Applying earlier displays the row at its resting spot during collapse layouts before
+/// the delayed reveal can slide it.
+
+//MARK: - [47].
+/// Scrolled-away sender flight: wait out the ~0.3s input-header dismissal (animates insets/offset
+/// itself), and use native setContentOffset(animated:), not a UIView glide. A UIView offset is raw
+/// CA interpolation never re-clamped: estimates resolving mid-flight slide past the true end and
+/// cells render blank. Native scroll clamps/loads like a user scroll; then re-land on the true
+/// bottom.
+
+//MARK: - [48].
+/// Capture offset before changing the inset: changing the inset makes the scroll view clamp its
+/// out-of-range (bottom-resting) offset itself, so the delta must apply to the pre-clamp offset or
+/// it applies twice.
+
+//MARK: - [49].
+/// No forced layout after inset/offset model changes: the input bar is already laid out by
+/// changes() under pre-animation values. Layout here tiles the table for the final offset and
+/// evicts leaving cells; the vacating top region renders blank during the animation.
+
+//MARK: - [50].
+/// Send path already collapsed the input bar and adjusted the table immediately; the later
+/// debounced pipeline event for the same change must not re-run (its inset/offset shift would apply
+/// a second time).
+
+//MARK: - [51].
+/// Per-type estimates with automaticDimension: off-screen rows estimate ~44pt until displayed, but
+/// stickers are really ~191pt (fixed size, give the real number; audio fixed too). Undercounting
+/// the newest block opened the room offset above the newest. Image estimates are deliberately
+/// generous: over-estimate clamps on arrival, under-estimate lands short with a visible jump.
+
+//MARK: - [52].
+/// Sticker start/stop is driven purely by willDisplay/didEndDisplaying (FrameTicker), so it must
+/// run even under the initial-load gate, otherwise a sticker visible right after open never
+/// registers and stays blank until scrolled off and back.
+
+//MARK: - [53].
+/// Terminate prefill on loaded-message total, not cluster count: same-day pages land in existing
+/// clusters, so a cluster-count bound never triggers and prefill loops until the whole local store
+/// is exhausted.
+
+//MARK: - [54].
+/// Ascending: index 0 oldest, last newest; thresholds sit 6 items from each edge so paging is
+/// requested before the edge cell becomes visible. Suppress until the user's first drag:
+/// batch-apply layout passes display edge rows for measuring, firing both triggers and jumping the
+/// viewport on open.
+
+//MARK: - [55].
+/// Single-flight local pagination: willDisplay spawns one task per edge cell; concurrent pages race
+/// snapshot applies + offset corrections, drifting the viewport. Drop triggers while a chain is in
+/// flight; the next edge display re-triggers if more is needed.
+
+//MARK: - [56].
+/// Chain while parked at the bottom: a page inserting above the viewport does not re-fire
+/// willDisplay for bottom cells that stayed displayed, stalling the next chunk. Continue the chain
+/// (async hop so the single-flight guard resets).
+
+//MARK: - [57].
+/// Hard-bound the catch-up loop at 40 pages (~50 messages/page): recentMessageID keeps moving as
+/// new messages arrive during the fetch, so the caught-up check alone may never stop the loop.
+
+//MARK: - [58].
+/// A touch that starts scrolling must tear down the press pipeline here: UIKit may silently fail
+/// the long-press for pre-threshold movement (no ended/failed/cancelled, no touch cancellation), so
+/// onTouchUp cannot restore the bubble, which stayed pressed-in mid-sink while the table scrolled.
+/// No-op when no press is active.
+
+//MARK: - [59].
+/// A drag-to-reply that seized the touch must always beat the preview: once the finger moves
+/// sideways the press pipeline is torn down (handleTablePan .began), so the hold must never
+/// escalate to preview mid-drag, even for a slow drag still under the pan threshold when the hold
+/// trips.
+
+//MARK: - [60].
+/// A touch landing while the table scrolls (drag/deceleration) belongs to the scroll: start no
+/// press pipeline or the bubble sticks pressed-in. Deliberately do not check isTracking (every
+/// fresh/legitimate touch tracks from the first moment); only an actual scroll blocks.
+
+//MARK: - [61].
+/// Check MessageEventCell before generic TargetPreviewable: event cells also conform, so checking
+/// the protocol first shadowed that branch and title messages offered the sender only Delete.
+
+//MARK: - [62].
+/// Drag takeover tears down the pending/running press-in sink and springs the bubble back while the
+/// cell follows the finger (restore animates the bubble's transform, the drag moves the cell's
+/// center: concurrent, in sync). Restore clears pressedBubbleSource and the dragableCell guard
+/// makes the preview unreachable after a drag begins.
+
+//MARK: - [63].
+/// Allow simultaneous recognition for the table long-press with SwiftUI voice controls (play
+/// button, waveform): without it, a control claiming the touch fails the long-press instantly
+/// (preview never starts, press feedback stuck). Keep pans exclusive so scroll/scrub still own the
+/// touch.
+
+//MARK: - [64].
+/// Delay recorder start by 0.1s after the haptic feedback; without the delay the haptic does not
+/// fire.
+
+//MARK: - [65].
+/// Remote update must span the scanned range, not the updated count: the group query has no unseen
+/// filter, so updating only newly-seen would skip already-seen newer messages, leaving unseen
+/// holes.
+
+//MARK: - [66].
+/// No early break on first seen: an older unseen hole below newer seen messages would otherwise
+/// stay unseen forever.
+
+//MARK: - [67].
+/// Local is already marked seen, so a failed remote write would never be retried by future local
+/// syncs; retry before giving up.
+
+//MARK: - [68].
+/// Skip already-clustered ids: offline-sent messages re-delivered when the network returns must not
+/// be inserted into the conversation a second time.
+
+//MARK: - [69].
+/// Fetch the adjacent chunk ascending from the loaded slice toward newest. Descending from newest
+/// preloads the bottom chunk, forcing mid-scroll inserts above the viewport and teleporting the
+/// offset.
+
+//MARK: - [70].
+/// Anchor the next page at the ascending frontier (newest contiguously loaded message), not
+/// clusters.last: live arrivals above the frontier would skip the still-unloaded range below them.
+/// Nil frontier = chain complete.
+
+//MARK: - [71].
+/// Chain is complete only when clusters.last is recent AND no frontier points at an unloaded range
+/// below it: live recent delivery alone would stop pagination/badge, stranding the middle chunk.
+
+//MARK: - [72].
+/// Fresh conversation must mark setup finished immediately; otherwise finalize/bottom-anchor never
+/// runs and the first message sent without the keyboard lands at the table top.
+
+//MARK: - [73].
+/// Drop remotely-deleted preview messages before persisting: post-join listeners never emit
+/// removals for already-gone docs, leaving ghost messages only this user sees.
+
+//MARK: - [74].
+/// Detached Task spans awaits during which the live message may be deleted from Realm
+/// (thread-confined): reading its fields traps Object has been deleted. Capture values up front and
+/// freeze them for Firestore.
+
+//MARK: - [75].
+/// Divider is removed only when all its tracked messages are deleted: seen status is unusable for
+/// this because messages are marked seen while the room is open, yet the divider must stay.
+
+//MARK: - [76].
+/// Stale high remote unseen counter forces remote init on every open, disables local pagination and
+/// drops recent from the initial load. Verify remotely and reset to the local count; skip groups
+/// (seenBy, no single check).
+
+//MARK: - [77].
+/// Seed both ascending frontiers at the newest contiguously loaded message; without it later pages
+/// anchor at clusters.last/recent and the unloaded middle chunk becomes unreachable this session.
+
+//MARK: - [78].
+/// Verify the whole local page against remote successors of the anchor before trusting a
+/// chain-complete claim: a gapped list jumps the missing chunk past the frontier, making it
+/// unreachable (a head-only check passes on a tail jump).
+
+//MARK: - [79].
+/// Older-page anchor must skip the Unseen divider cell (not a message) to the first real message;
+/// anchoring there bails to remote pagination despite older local messages existing.
+
+//MARK: - [80].
+/// Removed+added in the same batch = Firestore limit-window move, not a deletion: handling the
+/// removal alone deletes live messages from clusters/Realm and resets the scroll offset.
+
+//MARK: - [81].
+/// Private chats render no sender avatars: force-showing the survivor newest cell's avatar draws it
+/// over the newest message (no avatar size reserved in private layout).
+
+//MARK: - [82].
+/// Defer the survivor update to batch end: an intermediate newest may be deleted later in the batch
+/// and Realm-invalidated before an in-loop Task runs. Capture the final survivor's id/timestamp
+/// values, never the live object.
+
+//MARK: - [83].
+/// fake_ID skips listening-from-a-message so the listener uses the current timestamp below instead.
+
+//MARK: - [84].
+/// Ascending layout: avatar goes on the newest message of a consecutive-sender group (compare
+/// next); inverting puts it on the wrong message.
+
+//MARK: - [85].
+/// Ascending layout: sender name goes on the oldest message of a consecutive-sender group (compare
+/// previous); inverting puts it on the wrong message.
+
+//MARK: - [86].
+/// Fixed height (170pt + top 6 / bottom 12 margins + 3pt gap) must be the exact row estimate; the
+/// default ~44pt estimate-vs-real gap opened sticker-heavy chats offset above the bottom.
+
+//MARK: - [87].
+/// No width constraint here: adjustStickerAlignment owns the width; an extra constraint conflicts
+/// and breaks alignment.
+
+//MARK: - [88].
+/// Seen-status only swaps the icon (mark width reserved, height fixed): apply immediately with no
+/// 1s edited delay and no onRelayoutNeeded, else cached row heights/content size desync.
+
+//MARK: - [89].
+/// setupBackgroundSelectionView is required for proper selection highlight with
+/// UIMenuContextConfiguration on the table.
+
+//MARK: - [90].
+/// Layout via performWithoutAnimation hides cell-resize animation on keyboard show/hide and other
+/// contentOffset changes.
+
+//MARK: - [91].
+/// Skeleton width derives from row + per-open seed, not cell instance: the reuse pool redeploys the
+/// cell to another row, and an instance-drawn width would reappear at the wrong row.
+
+//MARK: - [92].
+/// Wrap the bar-width change in a CATransaction disabling actions: during reload it can join the
+/// current CA transaction and visibly glide instead of swapping instantly.
+
+//MARK: - [93].
+/// Reserve double-check width (wider than single) so a seen change cannot alter bubble height; an
+/// in-cell height change desyncs the table's cached row heights/content size.
+
+//MARK: - [94].
+/// Group-preview referenced messages are never Realm-persisted (non-member, no conversation to save
+/// into); keep the in-memory store or reply views cannot resolve them.
+
+//MARK: - [95].
+/// The message may be added to Realm after this object was initiated: check and delay/retry the
+/// observer, else its updates are missed.
+
+//MARK: - [96].
+/// Cap observer retries: non-member group messages never persist locally, so an uncapped retry
+/// loops forever.
+
+//MARK: - [97].
+/// Unmanaged referenced messages (group preview) never emit Realm notifications; guard realm !=
+/// nil, there is nothing to observe.
+
+//MARK: - [98].
+/// Override suppresses implicit layer animation on bounds/position so message text does not
+/// stretch/shrink when the label size changes.
+
+//MARK: - [99].
+/// Compensate alignment-rect insets by subtracting (negative insets); flipping the sign mis-sizes
+/// intrinsicContentSize.
+
+//MARK: - [100].
+/// Scrub-begin callback fires before the seek so the owner reverts the press-in: scrubbing/rewind
+/// must win over the message preview.
+
+//MARK: - [101].
+/// Play-button square tap only toggles playback: press-in feedback must never start there; the hold
+/// still long-presses into preview.
+
+//MARK: - [102].
+/// Use real diffable skeleton rows, not the SkeletonView wrapper: the wrapper reloads the whole
+/// table on swizzled traitCollectionDidChange and reuse cells land in different rows (bars reset
+/// sizes); stable rows give empty no-op diffs.
+
+//MARK: - [103].
+/// Explicit UIView.animate on purpose: implicit CATransaction animations are suppressed inside
+/// UIKit's scroll-event transaction (delegate callbacks run with layer actions disabled),
+/// collapsing the fade to an instant jump.
+
+//MARK: - [104].
+/// Builder is owned only by the overlay and torn down with the presenter on dismissal, breaking the
+/// sole builder-to-closure-to-builder cycle; a [weak self] capture is therefore always nil when
+/// delayed work runs, as the builder deallocates right after the menu is built.
+
+//MARK: - [105].
+/// TODO known gap: also delete locally when the network is off (currently only the Firestore delete
+/// runs).
+
+//MARK: - [106].
+/// Keep previous results visible until the new search concludes, so the list never flashes No users
+/// found mid-search.
+
+//MARK: - [107].
+/// Capture existing participant IDs before the Realm chat is mutated with the new participants,
+/// otherwise the pre-add set is lost.
+
+//MARK: - [108].
+/// Groups created before the creator was stored in admins are instead recognised by the
+/// created-a-new-group title-message sender.
+
+//MARK: - [109].
+/// iOS 26.0/26.1 logs unsatisfiable constraints for system bar-button items (fixed in 26.2), so use
+/// a custom view for the share button.
+
+//MARK: - [110].
+/// Hit-test override allows touches on subviews visually outside this view's frame; default hit
+/// testing would drop them.
+
+//MARK: - [111].
+/// Because the text view's height-constraint priority is .required, UITextView will not auto-grow
+/// on new lines; height must be calculated manually via calculateTextViewFrameSize.
+
+//MARK: - [112].
+/// Line count derives from content height alone (vertical insets excluded) and is rounded, so
+/// sub-pixel sizeThatFits deviations cannot shift the count.
+
+//MARK: - [113].
+/// The 0.1s delay keeps the height animation aligned with the debounced table adjustment while
+/// typing; the send path collapses without it.
+
+//MARK: - [114].
+/// Rows are intentionally plain views, not controls: selection is gesture-driven at card level so
+/// the finger may slide across rows while pressed, like a system context menu.
+
+//MARK: - [115].
+/// .center renders the symbol at its configured point size; .scaleAspectFit upscales smaller glyphs
+/// back to slot size, hiding pointSize changes.
+
+//MARK: - [116].
+/// Leading/trailing inset is tuned by eye, not geometric equality (22.8): SF Symbol glyphs and text
+/// caps do not fill their layout boxes, so equality still reads optically short.
+
+//MARK: - [117].
+/// Rows must live inside the effect view's contentView (UIKit's sanctioned hierarchy) so
+/// interactive glass and blurred material remain the touch-owning visual layer underneath the rows.
+
+//MARK: - [118].
+/// UILongPressGestureRecognizer reports .began only after the hold duration completes, too late for
+/// press-in feedback; this subclass reports touch-down immediately so the bubble shrinks while the
+/// finger is still down.
+
+//MARK: - [119].
+/// Fingers-leaving-surface is the only signal guaranteed for every ended press, including
+/// sub-threshold presses UIKit may silently fail without delivering .ended/.failed/.cancelled.
+
+//MARK: - [120].
+/// Since iOS 17 the keyboard renders out-of-process at window level 1e7+1, so no app window can
+/// composite above it; host the overlay inside UIRemoteKeyboardWindow as a subview at top
+/// z-position. If that window is unlocatable (not yet shown / exotic OS), resign first responder
+/// and drive the blur with the system's keyboard-dismiss duration/curve, restoring the keyboard
+/// after the reveal.
+
+//MARK: - [121].
+/// Full-size snapshot captured at touch-down, before the press-in shrink; when supplied, initiation
+/// skips synchronous capture so the flight starts the instant the hold trips, with no dead wait.
+
+//MARK: - [122].
+/// Keyboard presence is tracked process-wide by KeyboardWindowLocator because this transient
+/// presenter cannot observe the show notification in time.
+
+//MARK: - [123].
+/// Fallback capture (no touch-down snapshot): the source may be mid press-in shrink, so reset its
+/// transform around the synchronous capture then restore it; the reset can flash full size, hence
+/// pre-capture is preferred.
+
+//MARK: - [124].
+/// The copy sits pixel-for-pixel over the source, so the original stays dark/empty-slotted for the
+/// whole session and only reappears at dismissal landing, where the copy lands exactly on its slot
+/// first, making the crossfade invisible.
+
+//MARK: - [125].
+/// A view's frame derives from bounds+center+transform: with press-in shrink active, frame/convert
+/// come out ~10% scaled and the preview runs pressed-in, then jumps at reveal. Only center plus
+/// untransformed bounds size are transform-immune; rebuild the true frame from those.
+
+//MARK: - [126].
+/// Bug hardening: freeze any residual layer animation on the outgoing copy and pin it to full-size
+/// identity, so fly-back is purely positional and can never reintroduce a size change whenever
+/// dismissal fires.
+
+//MARK: - [127].
+/// Fly-back is center-only: mutating frame under any active transform rewrites bounds and
+/// reintroduces the size change. The landing slot also moves during exit (Reply/Edit raise
+/// header/keyboard/text view, animating table offset), so the flight is driven per-frame toward the
+/// origin plus the source's live shift, then stays pinned to it.
+
+//MARK: - [128].
+/// Source center is read through presentation layers (animated mid-flight values, not final model
+/// values) and converted via window coordinates because the overlay may live in the keyboard
+/// window, not the table's window; nil when the source is offscreen.
+
+//MARK: - [129].
+/// Tall bubbles (~250-320pt) make panel+bubble+menu taller than the visible band (worse with
+/// keyboard up), leaving the clamp no valid range; old code only assigned inside the fit check so
+/// these never flew up and the menu ran off-screen. Center in the band instead: bubble/panel stay
+/// onscreen, menu overflows over input bar/keyboard which the overlay covers anyway.
+
+//MARK: - [130].
+/// Overlay must sit above the navigation bar, which lives in the nav controller's hierarchy outside
+/// rootView; hosting blur in a window covers the whole screen while preserving rootView's
+/// coordinate space for all landed-frame math.
+
+//MARK: - [131].
+/// Top sibling z-position keeps the overlay above the keyboard's own views; the keyboard window may
+/// carry its own traits, so mirror the app's current style or blur material/SwiftUI hosts read the
+/// wrong traits.
+
+//MARK: - [132].
+/// Entrance is driven off the keyboard's own dismissal: a one-shot keyboardWillHide captures the
+/// exact duration/curve, first responder resigns, entrance starts from the notification; defaults
+/// take over when it cannot arrive (no keyboard, or iOS 17+ async posting completing after the
+/// fallback threshold).
+
+//MARK: - [133].
+/// Flight moves center only: setting frame under the pressed transform makes UIKit divide the
+/// requested size by the active scale (301 to 327pt, ~+8.7%), inflating bounds permanently. Size
+/// lives in bounds, set once from the true origin size, never changed again.
+
+//MARK: - [134].
+/// Copy expansion must use a non-overshooting spring (damping 1.0): elastic damping pops past 1.0
+/// visibly and its residual motion settling during early dismissal reads as press-in animation
+/// happening again on fly-home.
+
+//MARK: - [135].
+/// Keyboard is returned to the text field only after the reveal completes (bubble lands, blur
+/// dissolves, then keyboard rises); this runs before onFinished because that drops the presenter's
+/// last strong reference.
+
+//MARK: - [136].
+/// afterScreenUpdates:false snapshots the last committed state cheaply (touch-down, idle identity
+/// transform); true waits for pending updates on the fallback path where the caller resets/restores
+/// transform around the call.
+
+//MARK: - [137].
+/// Taps on the menu card belong to the card's drag-select tracker (press, slide, lift to select);
+/// the backdrop dismiss-tap must therefore not receive touches inside the card.
+
+//MARK: - [138].
+/// Reactions of messages never persisted locally (e.g. a group the user is not a member of) are
+/// unmanaged and cannot be frozen.
+
+//MARK: - [139].
+/// On iOS 26, scroll views under a bar automatically get a scroll-edge-effect dimming content below
+/// the nav bar; it occupies the date-pill slot and reads as leftover glow/shadow behind the hidden
+/// header, so it is turned off.
+
+//MARK: - [140].
+/// Symmetric vertical insets center a single line and make 1-line sizeThatFits height equal the
+/// height constraint, so collapsing to one line restores the original height instead of shrinking
+/// below it.
+
+//MARK: - [141].
+/// Start with a real-sized frame: setInputBarParametersVisibility forces layout from viewDidLoad,
+/// before the nav stack sizes the view, and a zero-width frame makes greeting/input-bar insets
+/// unsatisfiable (Auto Layout warnings).
+
+//MARK: - [142].
+/// On iOS 26+ glass buttons manage their own capsule shape; a manual layer.cornerRadius breaks
+/// glass rendering, so corner radius is applied only on older OS versions.
+
+//MARK: - [143].
+/// Retire rather than release sticker panels while the table scrolls: nil-ing cascades ~12
+/// cell/ThorVG deallocs synchronously on the main thread in the dismissal frame, hitching a
+/// still-decelerating table. Panels are kept off-hierarchy until scroll settles (scroll-end
+/// callbacks, which a user scroll always ends in), then dealloc harmlessly at idle.
+
+//MARK: - [144].
+/// Trailing-button icon derives from actual presentation, not the last optimistic tap toggle, and
+/// is refreshed at keyboard show/hide settle points so stale async writers (e.g. a debounced
+/// didBeginEditing sink) cannot desync it from what is presented.
+
+//MARK: - [145].
+/// If greeting is already at target (e.g. keyboardWillShow during a sticker-to-keyboard swap, panel
+/// already raised it), skip the redundant 0.3s animation + root-wide layoutIfNeeded inside the
+/// transition; mid-scroll that layout is a dropped frame.
+
+//MARK: - [146].
+/// 0.15 mirrors the text view's own height-change animation; the layout pass must run inside the
+/// animation block, otherwise the constraint change applies later and the view just jumps.
+
+//MARK: - [147].
+/// Visibility managed with isHidden only: glass controls never render Liquid Glass under layer
+/// opacity <1 or while it animates, leaving them stuck in the flat fallback look after the join
+/// transition.
+
+//MARK: - [148].
+/// Bring the attached panel up explicitly instead of relying on keyboardWillHide: a fast tap back
+/// superseding an in-flight keyboard show can lose/coalesce that notification, leaving the panel
+/// below root or mid slide-down with nothing presented.
+
+//MARK: - [149].
+/// Panel appearing over the dismissing keyboard starts below rootView so keyboardWillHide slides it
+/// up in step with the keyboard's dismiss animation; from rest (not first responder) no pre-offset,
+/// the input bar's rise already reveals it.
+
+//MARK: - [150].
+/// No delayed sticker removal: keyboardWillShow slides the panel down and removes it in animation
+/// completion; a delayed unconditional removal would kill a panel the user quickly tapped back
+/// within that second.
+
+//MARK: - [151].
+/// Forced layout runs before table inset/offset are shifted: it gives the bottom-inset update the
+/// header's real laid-out height, and avoids tiling the table for the final offset, which would
+/// evict still-leaving cells and blank them during the animation.
+
+//MARK: - [152].
+/// Text view lives inside the glass effect view's contentView so touches reach interactive glass; a
+/// sibling view on top would swallow them and the glass would never react.
+
+//MARK: - [153].
+/// Pause per-cell FrameTicker rendering (without touching hierarchy) while the panel animates away,
+/// so a dozen 60fps lottie renders ending in main-thread layer commits do not compete with keyboard
+/// presentation or a decelerating table; the panel is discarded after dismissal so no resume is
+/// needed.
+
+//MARK: - [154].
+/// iOS 26 adds a background to the toolbar; configureToolbar sets it clear.

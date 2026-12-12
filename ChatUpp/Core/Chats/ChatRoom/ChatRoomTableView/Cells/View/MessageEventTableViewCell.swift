@@ -121,4 +121,3 @@ final class MessageEventCell: UITableViewCell
 
 extension MessageEventCell: TargetPreviewable {}
 extension MessageEventCell: MessageCellSeenable {}
-

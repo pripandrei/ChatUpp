@@ -28,7 +28,7 @@ final class InputBarContainer: UIView {
     {
         bounds.size.height                        = 80
         translatesAutoresizingMaskIntoConstraints = false
-        backgroundColor = .clear  // Let blur show through
+        backgroundColor = .clear
         
         self.blurEffectView = addBlurEffect(style: .systemThinMaterialDark,
                                             backgroundColor: ColorScheme.inputBarMessageContainerBackgroundColor,
@@ -65,8 +65,7 @@ final class InputBarContainer: UIView {
 // MARK: - Hit Testing Override
 extension InputBarContainer
 {
-    /// Allows touches on subviews that are visually outside this view’s frame
-    ///
+    // See FootNote.swift - [110]
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         if super.point(inside: point, with: event) { return true }
 

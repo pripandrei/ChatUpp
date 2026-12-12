@@ -5,18 +5,13 @@
 //  Created by Andrei Pripa on 10/11/23.
 //
 
-
 import UIKit
 import YYText
 import Combine
 import SkeletonView
 import SwiftUI
 
-
-
 //MARK: - REMOVED, LEAVE IT FOR NOW!
-//
-//
 
 final class ConversationMessageCell: UITableViewCell
 {
@@ -36,7 +31,6 @@ final class ConversationMessageCell: UITableViewCell
         return senderAvatar
     }()
 
-    /// - lifecycle
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
         
@@ -44,16 +38,11 @@ final class ConversationMessageCell: UITableViewCell
         setupBackgroundSelectionView()
     }
     
-//    deinit
-//    {
-//        print("ConversationMessageCell deinit")
-//    }
-    
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
-    // implement for proper cell selection highlight when using UIMenuContextConfiguration on tableView
+    // See FootNote.swift - [89]
     private func setupBackgroundSelectionView()
     {
         let selectedView = UIView()
@@ -61,8 +50,6 @@ final class ConversationMessageCell: UITableViewCell
         selectedBackgroundView = selectedView
     }
     
-    /// - binding
-    ///
     private func setupBinding()
     {
         cellViewModel.senderImageDataSubject
@@ -78,8 +65,6 @@ final class ConversationMessageCell: UITableViewCell
             }).store(in: &subscribers)
     }
         
-    /// - cell configuration
-    ///
     func configureCell(using viewModel: MessageCellViewModel,
                        layoutConfiguration: MessageLayoutConfiguration)
     {
@@ -126,7 +111,6 @@ final class ConversationMessageCell: UITableViewCell
         }
     }
     
-    /// - cleanup
     private func cleanupCellContent()
     {
         messageSenderAvatar.image = nil
@@ -136,8 +120,7 @@ final class ConversationMessageCell: UITableViewCell
         }
         subscribers.removeAll()
         
-        // Layout with no animation to hide resizing animation of cells on keyboard show/hide
-        // or any other table view content offset change
+        // See FootNote.swift - [90]
         UIView.performWithoutAnimation {
             self.contentView.layoutIfNeeded()
         }
@@ -205,7 +188,6 @@ extension ConversationMessageCell
 {
     private func setupSenderAvatar()
     {
-        /// check if chat is group (seen by is not empty in group)
         guard messageLayoutConfiguration.shouldShowAvatar else
         {
             messageSenderAvatar.removeFromSuperview()
@@ -220,7 +202,6 @@ extension ConversationMessageCell
 
         messageSenderAvatar.layer.cornerRadius = (messageLayoutConfiguration.avatarSize?.width ?? 35) / 2
         
-        // change to small after implementing storage images add for small
         if let imageData = cellViewModel.retrieveSenderAvatarData(ofSize: "small") {
             messageSenderAvatar.image = UIImage(data: imageData)
         } else {
@@ -239,7 +220,6 @@ extension ConversationMessageCell
         messageSenderAvatar.widthAnchor.constraint(equalToConstant: avatarSize.width).isActive = true
         messageSenderAvatar.heightAnchor.constraint(equalToConstant: avatarSize.height).isActive = true
     }
-    
     
     func toggleMessageSenderAvatarVisibility(shouldShow: Bool)
     {
@@ -263,11 +243,8 @@ extension ConversationMessageCell
     }
 }
 
-
 enum SeenStatusIcon: String {
-//    case single = "icons8-done-64-6"
     case single = "test-cropped-single-checkmark-2"
-//    case double = "icons8-double-tick-48-3"
     case double = "test-cropped-double-checkmark"
 }
 
@@ -321,7 +298,6 @@ extension ConversationMessageCell: MessageCellDragable
         return nil
     }
 }
-
 
 //MARK: - Message content view type cast
 extension ConversationMessageCell

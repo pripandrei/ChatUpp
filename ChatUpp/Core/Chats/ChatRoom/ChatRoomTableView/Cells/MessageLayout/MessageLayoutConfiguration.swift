@@ -7,7 +7,6 @@
 
 import UIKit
 
-
 struct MessageLayoutConfiguration
 {
     let shouldShowSenderName: Bool
@@ -48,4 +47,3 @@ extension MessageLayoutConfiguration
         }
     }
 }
-

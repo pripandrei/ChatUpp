@@ -31,7 +31,6 @@ final class StickersPackCollectionView: UIView
         super.init(frame: frame)
         backgroundColor = #colorLiteral(red: 0.1839679778, green: 0.1356598437, blue: 0.1883102357, alpha: 1)
         layer.borderWidth = 1.0
-//        layer.borderColor = #colorLiteral(red: 0.470990181, green: 0.3475213647, blue: 0.4823801517, alpha: 1)
         layer.borderColor = #colorLiteral(red: 0.4230892658, green: 0.2921444178, blue: 0.4381959736, alpha: 1)
         layer.cornerRadius = 20
         clipsToBounds = true
@@ -42,12 +41,7 @@ final class StickersPackCollectionView: UIView
         fatalError("Could not init stickerView")
     }
 
-    /// Stops/starts per-cell FrameTicker rendering without touching the
-    /// view hierarchy - used while the panel animates away (keyboard
-    /// swap / dismiss) so a dozen lottie renders at 60fps, each ending
-    /// in a main-thread layer-contents commit, don't compete with the
-    /// keyboard presentation and a still-decelerating table. The panel
-    /// is discarded right after dismissal, so no resume is needed there.
+    // See FootNote.swift - [153]
     func setRenderingPaused(_ paused: Bool)
     {
         collectionView.visibleCells.forEach {
@@ -56,7 +50,6 @@ final class StickersPackCollectionView: UIView
     }
 
     deinit {
-//        print("Sticker collection DEINIT")
     }
 
     private func setupCollectionView()
@@ -88,7 +81,6 @@ final class StickersPackCollectionView: UIView
         let spacing: CGFloat = 10
         let columns: CGFloat = 4
 
-        // ITEM (explicit width per column)
         let itemSize = NSCollectionLayoutSize(
             widthDimension: .fractionalWidth(1.0 / columns),
             heightDimension: .fractionalWidth(1.0 / columns)
@@ -101,7 +93,6 @@ final class StickersPackCollectionView: UIView
             trailing: spacing / 2
         )
 
-        // GROUP (single row)
         let groupSize = NSCollectionLayoutSize(
             widthDimension: .fractionalWidth(1.0),
             heightDimension: .fractionalWidth(1.0 / columns)
@@ -111,7 +102,6 @@ final class StickersPackCollectionView: UIView
             subitems: [item]
         )
 
-        // SECTION
         let section = NSCollectionLayoutSection(group: group)
         section.contentInsets = NSDirectionalEdgeInsets(
             top: 0,
@@ -120,7 +110,6 @@ final class StickersPackCollectionView: UIView
             trailing: spacing
         )
         
-        // HEADER
         let headerSize = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1.0),
                                                 heightDimension: .absolute(40))
         
@@ -162,8 +151,6 @@ extension StickersPackCollectionView: UICollectionViewDataSource
         return cell
     }
     
-    // Header view
-    //
     func collectionView(_ collectionView: UICollectionView,
                         viewForSupplementaryElementOfKind kind: String,
                         at indexPath: IndexPath) -> UICollectionReusableView
@@ -184,17 +171,9 @@ extension StickersPackCollectionView: UICollectionViewDataSource
         return .init()
     }
     
-//    func collectionView(_ collectionView: UICollectionView,
-//                        layout collectionViewLayout: UICollectionViewLayout,
-//                        referenceSizeForHeaderInSection section: Int) -> CGSize
-//    {
-//        return CGSize(width: collectionView.frame.width, height: 40.0)
-//    }
 }
 
 // MARK: - Delegate
-//
-//extension StickersPackCollectionView: UICollectionViewDelegateFlowLayout
 extension StickersPackCollectionView: UICollectionViewDelegate
 {
     func collectionView(

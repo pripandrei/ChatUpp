@@ -35,15 +35,8 @@ final class ChatRoomRootView: UIView
 
     private(set) var stickerCollectionView: StickersPackCollectionView?
 
-    /// Dismissed panels kept alive off-hierarchy until the table scroll
-    /// settles (see `removeStickerView`); released in bulk at idle
     private var retiredStickerPanels: [StickersPackCollectionView] = []
 
-    /// Translucent smoke gradient anchored to the input bar (see
-    /// `setupBottomTransitionGlow`): transparent just above the bar,
-    /// deepening to a see-through black haze below it - never opaque, so
-    /// messages show through dimmed. Faded in while the keyboard / panel
-    /// is up or animating, fully transparent at rest.
     private let bottomTransitionGlowView = UIView()
     private let bottomTransitionGlowLayer: CAGradientLayer = {
         let layer = CAGradientLayer()
@@ -68,7 +61,6 @@ final class ChatRoomRootView: UIView
     
     private(set) var inputBarContainer: InputBarContainer = InputBarContainer()
     
-    /// Liquid glass backing for `messageTextView` on iOS 26+ (nil on older OS).
     private(set) var textViewGlassBackground: UIVisualEffectView?
     
     private(set) var unseenMessagesBadge = {
@@ -83,10 +75,8 @@ final class ChatRoomRootView: UIView
         return badge
     }()
     
-    /// Conversation table view
     lazy private(set) var tableView: UITableView = {
         
-        // Bottom of table view has padding due to navigation controller
         let tableView                           = UITableView()
         tableView.backgroundColor               = ColorScheme.appBackgroundColor
         tableView.contentInset                  = UIEdgeInsets(top: 0, left: 0, bottom: 85, right: 0)
@@ -94,16 +84,11 @@ final class ChatRoomRootView: UIView
         tableView.separatorStyle                = .none
         tableView.sectionHeaderTopPadding       = 0
         
-        /// on iOS 26 scroll views underneath a bar automatically get a soft
-        /// "scroll edge effect" that dims the content right below the nav
-        /// bar - it sits in the same slot as the date pill header and reads
-        /// as a leftover glow/shadow behind the hidden header, so it is
-        /// turned off here
+        // See FootNote.swift - [139]
         if #available(iOS 26.0, *) {
             tableView.topEdgeEffect.isHidden = true
         }
         
-        // for skeleton animation
         tableView.estimatedRowHeight            = UITableView.automaticDimension
         tableView.rowHeight                     = UITableView.automaticDimension
         tableView.isSkeletonable                = true
@@ -123,10 +108,7 @@ final class ChatRoomRootView: UIView
         messageTextView.layer.cornerRadius                        = 15
         messageTextView.font                                      = UIFont(name: "HelveticaNeue", size: 17)
 
-        /// symmetric vertical insets center a single line of text vertically
-        /// and make the 1-line `sizeThatFits` height equal the height
-        /// constraint, so collapsing back to one line restores the
-        /// original height instead of shrinking below it
+        // See FootNote.swift - [140]
         let verticalInset = (inputBarButtonsSize - (messageTextView.font?.lineHeight ?? 0)) / 2
         messageTextView.textContainerInset                        = .init(top: verticalInset,
                                                                           left: 7,
@@ -139,8 +121,6 @@ final class ChatRoomRootView: UIView
         messageTextView.keyboardAppearance = .dark
 
         if #available(iOS 26.0, *) {
-            /// on iOS 26+ the text view sits on a liquid glass backing view
-            /// (see `textViewGlassBackground`), so it stays transparent
             messageTextView.backgroundColor = .clear
         } else {
             messageTextView.backgroundColor = ColorScheme.messageTextFieldBackgroundColor
@@ -154,13 +134,8 @@ final class ChatRoomRootView: UIView
     lazy private(set) var sendMessageButton: UIButton = {
         let sendMessageButton = UIButton()
         if #available(iOS 26.0, *) {
-            /// liquid glass style on iOS 26+; the glass fill is tinted by
-            /// the button's own tintColor, content stays white
             sendMessageButton.configuration                  = .prominentGlass()
             sendMessageButton.configuration?.image           = UIImage(systemName: "arrow.up")
-            /// semi-transparent tint so the glass material still shows
-            /// through - with an opaque color the button renders flat, while
-            /// a translucent tint keeps the lensing, rim highlight and shadow
             sendMessageButton.tintColor                      = ColorScheme.sendMessageButtonBackgroundColor.withAlphaComponent(0.65)
             sendMessageButton.configuration?.baseForegroundColor = .white
             sendMessageButton.configuration?.cornerStyle     = .capsule
@@ -180,14 +155,12 @@ final class ChatRoomRootView: UIView
     lazy private(set) var voiceRecButton: UIButton = {
         let button = UIButton(type: .custom)
 
-        // Resize custom image
         let originalImage = UIImage(named: "microphone_for_inputbar")
         let imageSize = inputBarButtonsSize - 12
         let targetSize = CGSize(width: imageSize, height: imageSize)
         let resizedImage = originalImage?.resize(to: targetSize)
 
         if #available(iOS 26.0, *) {
-            /// liquid glass style on iOS 26+
             var config = UIButton.Configuration.glass()
             config.image                 = resizedImage?.withRenderingMode(.alwaysTemplate)
             config.baseForegroundColor   = .systemGray
@@ -218,7 +191,6 @@ final class ChatRoomRootView: UIView
         let symbolConfig = UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
 
         if #available(iOS 26.0, *) {
-            /// liquid glass style on iOS 26+
             var config = UIButton.Configuration.glass()
             config.image                 = UIImage(systemName: "plus")?.withConfiguration(symbolConfig)
             config.baseForegroundColor   = .systemGray
@@ -249,13 +221,8 @@ final class ChatRoomRootView: UIView
     private(set) var sendEditMessageButton: UIButton = {
         let sendEditMessageButton = UIButton()
         if #available(iOS 26.0, *) {
-            /// liquid glass style on iOS 26+; the glass fill is tinted by
-            /// the button's own tintColor, content stays white
             sendEditMessageButton.configuration                  = .prominentGlass()
             sendEditMessageButton.configuration?.image           = UIImage(systemName: "checkmark")
-            /// semi-transparent tint so the glass material still shows
-            /// through - with an opaque color the button renders flat, while
-            /// a translucent tint keeps the lensing, rim highlight and shadow
             sendEditMessageButton.tintColor                      = ColorScheme.sendMessageButtonBackgroundColor.withAlphaComponent(0.65)
             sendEditMessageButton.configuration?.baseForegroundColor = .white
             sendEditMessageButton.configuration?.cornerStyle     = .capsule
@@ -264,7 +231,6 @@ final class ChatRoomRootView: UIView
             sendEditMessageButton.configuration?.image           = UIImage(systemName: "checkmark")
             sendEditMessageButton.configuration?.baseBackgroundColor = ColorScheme.sendMessageButtonBackgroundColor
         }
-//        sendEditMessageButton.layer.cornerRadius                        = sendEditMessageButton.frame.size.width / 2.0
         if #available(iOS 26.0, *) {} else {
             sendEditMessageButton.clipsToBounds = true
         }
@@ -284,7 +250,6 @@ final class ChatRoomRootView: UIView
         let resizedImage = image?.resize(to: targetSize)
 
         if #available(iOS 26.0, *) {
-            /// liquid glass style on iOS 26+
             scrollToBottomBtn.configuration = .glass()
             scrollToBottomBtn.configuration?.image                 = resizedImage?.withRenderingMode(.alwaysTemplate)
             scrollToBottomBtn.configuration?.baseForegroundColor   = .systemGray
@@ -302,9 +267,6 @@ final class ChatRoomRootView: UIView
 
         scrollToBottomBtn.translatesAutoresizingMaskIntoConstraints = false
 
-//        scrollToBottomBtn.configuration?.contentInsets = .init(top: 5, leading: 5, bottom: 5, trailing: 5)
-        /// glass effects never render under layer opacity < 1, so the
-        /// button's visibility is managed with `isHidden` instead
         scrollToBottomBtn.isHidden = true
         scrollToBottomBtn.adjustsImageSizeForAccessibilityContentSizeCategory = false
 
@@ -321,8 +283,6 @@ final class ChatRoomRootView: UIView
 
     private var scrollBadgeArrowImage: UIImage?
 
-    /// swaps the scroll-to-bottom chevron for a loading spinner while the
-    /// "jump to newest" catch-up fetch is running (animated both ways)
     func setScrollBadgeLoading(_ isLoading: Bool)
     {
         let button = scrollBadgeButton
@@ -389,8 +349,6 @@ final class ChatRoomRootView: UIView
     }
     var scrollToBottomBtnBottomConstraint: NSLayoutConstraint!
 
-    /// Called whenever the reply/edit input-bar header appears or disappears,
-    /// so the owner can re-compute the table's bottom inset.
     var onInputBarHeaderHeightChange: (() -> Void)?
 
     // MARK: - LIFECYCLE
@@ -400,19 +358,10 @@ final class ChatRoomRootView: UIView
     init(backgroundImage: UIImage)
     {
         self.backgroungImage = backgroundImage
-        /// start with a real-sized frame: `setInputBarParametersVisibility` forces a
-        /// layout pass from `viewDidLoad` (before the view is sized by the navigation
-        /// stack), and a zero-width frame makes the greeting / input bar insets
-        /// unsatisfiable (Auto Layout "Unable to simultaneously satisfy" warnings)
+        // See FootNote.swift - [141]
         super.init(frame: UIScreen.main.bounds)
         setupLayout()
     }
-    
-//    override init(frame: CGRect)
-//    {
-//        super.init(frame: frame)
-//        setupLayout()
-//    }
     
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
@@ -424,9 +373,7 @@ final class ChatRoomRootView: UIView
 
         bottomTransitionGlowLayer.frame = bottomTransitionGlowView.bounds
 
-        /// on iOS 26+ the glass buttons manage their own capsule shape -
-        /// a manual layer.cornerRadius breaks the glass rendering, so the
-        /// corner radius is only applied on older OS versions
+        // See FootNote.swift - [142]
         if #available(iOS 26.0, *) { return }
         
         sendMessageButton.layer.cornerRadius = sendMessageButton.bounds.height / 2
@@ -436,7 +383,6 @@ final class ChatRoomRootView: UIView
     
     deinit
     {
-//        print("ChatRoomRootView deinit")
     }
 
     // MARK: - SETUP CONSTRAINTS
@@ -495,22 +441,11 @@ final class ChatRoomRootView: UIView
         stickerCollectionView = nil
         panel.removeFromSuperview()
 
-        /// Retire rather than release while the table is scrolling:
-        /// nil-ing the panel here cascades ~12 cell / ThorVG-engine
-        /// deallocs synchronously on the main thread in the
-        /// dismissal-completion frame, which hitches a table that is
-        /// still decelerating. The off-hierarchy panel is kept alive
-        /// until the scroll settles (`releaseRetiredStickerPanelsIfIdle`,
-        /// driven by the scroll-end delegate callbacks - a user scroll
-        /// always ends in one of them). At idle there is nothing to
-        /// hitch, so the panel simply deallocs with the local reference.
+        // See FootNote.swift - [143]
         guard tableView.isTracking || tableView.isDragging || tableView.isDecelerating else { return }
         retiredStickerPanels.append(panel)
     }
 
-    /// Releases retired sticker panels once the table is no longer
-    /// tracking/dragging/decelerating; called from the scroll-end
-    /// delegate callbacks in ChatRoomViewController
     func releaseRetiredStickerPanelsIfIdle()
     {
         guard !tableView.isTracking, !tableView.isDragging, !tableView.isDecelerating else { return }
@@ -521,14 +456,7 @@ final class ChatRoomRootView: UIView
         setTrailingItem(.stickerItem)
     }
 
-    /// Derives the trailing button's icon from the actual presentation
-    /// rather than the last optimistic tap toggle: panel presented (and
-    /// keyboard hidden) offers the keyboard, everything else - keyboard
-    /// up (panel at most transiently attached while sliding down) or
-    /// nothing presented - offers the stickers. Called at keyboard
-    /// show/hide settle points so stale async writers (e.g. the
-    /// debounced didBeginEditing sink) cannot leave the icon desynced
-    /// from what is actually presented below the input bar.
+    // See FootNote.swift - [144]
     func reconcileTrailingItemIcon()
     {
         if stickerCollectionView != nil && !messageTextView.isFirstResponder {
@@ -538,9 +466,6 @@ final class ChatRoomRootView: UIView
         }
     }
 
-    /// Updates the trailing button's icon + height for the given item.
-    /// Cheap UIKit-only work (setImage + one constraint constant), safe to
-    /// call mid keyboard/panel animations.
     private func setTrailingItem(_ item: MessageTextViewTrailingItem)
     {
         trailingItemState.item = item
@@ -583,23 +508,15 @@ final class ChatRoomRootView: UIView
     
     // MARK: - Internal functions
     
-    /// Vertical offset clearing the keyboard / sticker panel reach.
     private var greetingKeyboardLift: CGFloat = 0
-    /// Vertical offset clearing the extra height of a multi-line text view.
     private var greetingLineLift: CGFloat = 0
     
     func toggleGreetingViewPosition(up: Bool, lineLift: CGFloat = 0)
     {
         let targetKeyboardLift: CGFloat = up ? -130 : 0
-        /// with the input bar at rest the greeting returns to its initial
-        /// centered position, regardless of the text view's line count
         let targetLineLift: CGFloat = up ? lineLift : 0
 
-        /// Already there (e.g. keyboardWillShow during the sticker->
-        /// keyboard swap, when the panel already raised the greeting):
-        /// skip the redundant 0.3s animation + root-wide layoutIfNeeded
-        /// inside the transition - mid-scroll that layout is a dropped
-        /// frame
+        // See FootNote.swift - [145]
         guard greetingKeyboardLift != targetKeyboardLift || greetingLineLift != targetLineLift else { return }
 
         self.greetingKeyboardLift = targetKeyboardLift
@@ -611,17 +528,12 @@ final class ChatRoomRootView: UIView
         }
     }
     
-    /// shifts the greeting view while the input bar grows / shrinks with the
-    /// text view's line count. `lineLift` is the absolute offset for the
-    /// current line count, which keeps it idempotent when called out of order.
     func updateGreetingLineLift(_ lineLift: CGFloat)
     {
         guard greetingKeyboardLift != 0 else {return}
         self.greetingLineLift = lineLift
         
-        /// 0.15 mirrors the text view's own height-change animation; the
-        /// layout pass must run inside the animation block, otherwise the
-        /// constraint change is applied later and the view just jumps
+        // See FootNote.swift - [146]
         UIView.animate(withDuration: 0.15) {
             self.greetingViewCenterYConstraint?.constant = self.greetingKeyboardLift + self.greetingLineLift
             self.layoutIfNeeded()
@@ -646,11 +558,7 @@ final class ChatRoomRootView: UIView
     {
         joinChatRoomButton.isHidden = shouldHideJoinButton
 
-        /// visibility is managed with `isHidden` only - the glass controls
-        /// (`voiceRecButton`, `addPictureButton`, `textViewGlassBackground`)
-        /// never render their Liquid Glass effect under layer opacity < 1 or
-        /// while it animates, which left them stuck in the flat fallback look
-        /// after the join transition (see `scrollBadgeButton` below)
+        // See FootNote.swift - [147]
         UIView.animate(withDuration: shouldAnimate ? 0.5 : 0.0)
         {
             self.messageTextView.isHidden = !shouldHideJoinButton
@@ -667,7 +575,6 @@ final class ChatRoomRootView: UIView
         sendMessageButtonPropertyAnimator?.stopAnimation(true)
         sendMessageButtonPropertyAnimator = nil
         
-        // Determine which buttons to animate
         let buttonToShow = isShown ? voiceRecButton : sendMessageButton
         let buttonToHide = isShown ? sendMessageButton : voiceRecButton
         
@@ -848,7 +755,7 @@ extension ChatRoomRootView
         let dot = UIView()
         dot.translatesAutoresizingMaskIntoConstraints = false
         dot.backgroundColor = .red
-        dot.layer.cornerRadius = 5  // half of 10
+        dot.layer.cornerRadius = 5
 
         NSLayoutConstraint.activate([
             dot.widthAnchor.constraint(equalToConstant: 10),
@@ -903,7 +810,6 @@ extension ChatRoomRootView
     }
 }
 
-
 // MARK: - TextView trailing items
 extension ChatRoomRootView
 {
@@ -942,13 +848,7 @@ extension ChatRoomRootView
             guard stickerCollectionView == nil else {
                 messageTextView.resignFirstResponder()
 
-                /// Bring the (already attached) panel up explicitly
-                /// instead of relying on keyboardWillHide alone to do
-                /// it: a fast tap back superseding an in-flight keyboard
-                /// show can lose/coalesce that notification, leaving the
-                /// panel pre-offset below the root view or mid slide-down
-                /// with nothing presented below the input bar. willHide's
-                /// slide-up then just re-targets the same identity state.
+                // See FootNote.swift - [148]
                 if let panel = stickerCollectionView {
                     panel.setRenderingPaused(false)
                     UIView.animate(withDuration: 0.27, delay: 0,
@@ -986,12 +886,7 @@ extension ChatRoomRootView
         ])
         self.layoutIfNeeded()
 
-        /// Appearing over the dismissing keyboard (panel swap): start below
-        /// the root view so keyboardWillHide can slide the panel up in step
-        /// with the keyboard's own dismiss animation, mirroring how the
-        /// panel slides down when the keyboard comes back. From rest
-        /// (not first responder) no pre-offset - the input bar's rise
-        /// already reveals the panel as before.
+        // See FootNote.swift - [149]
         if messageTextView.isFirstResponder
         {
             let distance = bounds.height - stickerCollectionView.frame.minY
@@ -1001,10 +896,7 @@ extension ChatRoomRootView
 
     private func initiateKeyboardItem()
     {
-        /// No delayed sticker removal here anymore: keyboardWillShow slides
-        /// the panel down and removes it in the animation completion. A
-        /// delayed unconditional removal would kill a panel the user
-        /// quickly tapped back to within that second.
+        // See FootNote.swift - [150]
         messageTextView.becomeFirstResponder()
     }
 }
@@ -1026,12 +918,7 @@ extension ChatRoomRootView
                 self.inputBarContainer.pinBlurTopConstraint(to: self.inputBarHeader!)
                 self.inputBarHeader?.transform = .identity
                 self.scrollToBottomBtnBottomConstraint.constant -= 45
-                /// the forced layout runs BEFORE the table's inset / offset are
-                /// shifted (see `updateTableViewContentAttributes`): it both
-                /// gives the table's bottom-inset update the header's real,
-                /// already-laid-out height, and avoids tiling the table for the
-                /// final offset - which would evict the cells that are still
-                /// leaving the viewport and blank them for the animation
+                // See FootNote.swift - [151]
                 self.layoutIfNeeded()
                 self.updateTableViewContentAttributes(isInputBarHeaderRemoved: false)
             }
@@ -1108,7 +995,6 @@ extension ChatRoomRootView
     private func setupInputBarHeaderConstraints()
     {
         inputBarContainer.addSubview(inputBarHeader!)
-//        inputBarContainer.sendSubviewToBack(inputBarHeader!)
         inputBarContainer.bringSubviewToFront(inputBarHeader!)
         
         inputBarHeader!.translatesAutoresizingMaskIntoConstraints                                       = false
@@ -1118,16 +1004,6 @@ extension ChatRoomRootView
         inputBarHeader!.bottomAnchor.constraint(equalTo: inputBarContainer.topAnchor).isActive          = true
     }
     
-    /// Translucent smoke gradient behind the input bar and sticker panel,
-    /// Telegram-style: anchored to the input bar's top (24pt above it),
-    /// transparent there, deepening below the bar to a see-through black
-    /// haze (max ~78% alpha at the bottom - never opaque). While the
-    /// keyboard or panel is animating, table messages in the gap between
-    /// the bar and the rising panel/keyboard show through the smoke
-    /// dimmed and softened, so the panel emerges from the haze instead of
-    /// over fully readable messages. Alpha is driven by
-    /// ChatRoomViewController inside its keyboard / panel animation blocks
-    /// via `setBottomTransitionGlowVisible`; at rest it is fully transparent.
     private func setupBottomTransitionGlow()
     {
         bottomTransitionGlowView.isUserInteractionEnabled = false
@@ -1144,8 +1020,6 @@ extension ChatRoomRootView
         ])
     }
 
-    /// Animatable with the surrounding UIView animation block - callers set
-    /// this inside their keyboard / panel animation changes.
     func setBottomTransitionGlowVisible(_ visible: Bool)
     {
         bottomTransitionGlowView.alpha = visible ? 1 : 0
@@ -1166,9 +1040,6 @@ extension ChatRoomRootView
     private func setupMessageTextViewConstraints()
     {
         if #available(iOS 26.0, *) {
-            /// liquid glass backing view pinned to the text view's frame.
-            /// `isInteractive` makes the glass expand with highlights on
-            /// tap and hold, like system glass controls
             let glassEffect = UIGlassEffect()
             glassEffect.isInteractive = true
 
@@ -1178,9 +1049,7 @@ extension ChatRoomRootView
             glassBackground.layer.cornerCurve              = .continuous
             glassBackground.translatesAutoresizingMaskIntoConstraints = false
 
-            /// the text view lives inside the effect view's contentView so
-            /// touches reach the interactive glass (a sibling view on top
-            /// would swallow them and the glass would never react)
+            // See FootNote.swift - [152]
             glassBackground.contentView.addSubview(messageTextView)
 
             NSLayoutConstraint.activate([
@@ -1203,8 +1072,6 @@ extension ChatRoomRootView
         actionButtonsContainer = UIView()
         actionButtonsContainer.translatesAutoresizingMaskIntoConstraints = false
 
-        /// the text view sits on the glass backing on iOS 26+, otherwise
-        /// it joins the stack directly
         let textViewItem = textViewGlassBackground ?? messageTextView
 
         let stackView = UIStackView(arrangedSubviews: [addPictureButton, textViewItem, actionButtonsContainer])
@@ -1270,7 +1137,6 @@ extension ChatRoomRootView
     private func createBackgroundView() -> UIView
     {
         let view = UIView()
-//        let backgroundImageView = UIImageView(image: UIImage(named: "chat_background_theme_1"))
         let backgroundImageView = UIImageView(image: backgroungImage)
         backgroundImageView.contentMode = .scaleAspectFill
         backgroundImageView.frame = view.bounds
@@ -1284,7 +1150,6 @@ extension ChatRoomRootView
         let blurEffect = UIBlurEffect(style: .systemMaterialDark)
         let blurEffectView = UIVisualEffectView(effect: blurEffect)
         blurEffectView.alpha = 0.2
-//        blurEffectView.layer.opacity = 0.8
         blurEffectView.frame = imageView.bounds
         blurEffectView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         imageView.addSubview(blurEffectView)
@@ -1301,7 +1166,6 @@ extension ChatRoomRootView
         }
     }
 }
-
 
 enum AnimationState
 {

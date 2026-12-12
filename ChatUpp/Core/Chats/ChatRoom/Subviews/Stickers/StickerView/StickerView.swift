@@ -54,7 +54,6 @@ final class StickerView: UIView
         imageLayer.frame = bounds
     }
 
-    
     func makeAnimatedPreviewView() -> UIView
     {
         let preview = UIView(frame: bounds)
@@ -92,8 +91,6 @@ final class StickerView: UIView
         }
     }
     
-    /// Get sticker path
-    ///
     private func getPath(for name: String) -> String?
     {
         let fileName = name + ".json"
@@ -102,11 +99,9 @@ final class StickerView: UIView
         
         if let stickerPath
         {
-            // sticker is cached, return path
             return stickerPath
         }
         
-        // sticker is not cached, get TGS file from bundle, convert to json and cache it
         guard let tgsPath = Bundle.main.path(forResource: name, ofType: "tgs"),
               let tgsData = try? Data(contentsOf: .init(filePath: tgsPath)),
               let unzippedData = try? tgsData.gunzipped()

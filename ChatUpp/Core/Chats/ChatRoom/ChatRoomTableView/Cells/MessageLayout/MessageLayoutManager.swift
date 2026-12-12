@@ -41,8 +41,7 @@ struct MessageLayoutManager: MessageLayoutProvider
         
         guard messageItems[indexPath.row].messageAlignment == .left else { return false }
         
-        /// ascending (oldest -> newest) layout: the avatar is carried by the
-        /// NEWEST message of a consecutive sender group, i.e. compare with next.
+        // See FootNote.swift - [84]
         guard indexPath.row < messageItems.count - 1 else { return true }
         
         guard
@@ -64,8 +63,7 @@ struct MessageLayoutManager: MessageLayoutProvider
         guard messageItems[indexPath.row].messageAlignment == .left else
         { return false }
         
-        /// ascending (oldest -> newest) layout: the sender name is carried by the
-        /// OLDEST message of a consecutive sender group, i.e. compare with previous.
+        // See FootNote.swift - [85]
         guard indexPath.row > 0 else { return true }
         
         guard

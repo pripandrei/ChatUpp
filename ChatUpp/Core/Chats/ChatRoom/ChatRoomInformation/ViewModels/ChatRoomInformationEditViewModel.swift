@@ -6,7 +6,6 @@
 //
 import SwiftUI
 
-
 final class ChatRoomInformationEditViewModel: SwiftUI.ObservableObject
 {
     private let conversation: Chat
@@ -24,8 +23,7 @@ final class ChatRoomInformationEditViewModel: SwiftUI.ObservableObject
         
         if conversation.admins.contains(authUserID) { return true }
         
-        /// Groups created before the creator was stored in `admins` can
-        /// still be recognised by the "created a new group" event sender.
+        // See FootNote.swift - [108]
         let creationMessage = conversation.getFirstMessage()
         return creationMessage?.type == .title && creationMessage?.senderId == authUserID
     }

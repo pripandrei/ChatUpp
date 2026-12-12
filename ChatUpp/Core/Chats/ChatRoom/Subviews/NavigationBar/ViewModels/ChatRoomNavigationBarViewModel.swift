@@ -41,7 +41,6 @@ final class ChatRoomNavigationBarViewModel
     }
 
     // MARK: - Listeners
-    ///
     private func addConversationListener(_ conversation: Chat)
     {
         FirebaseChatService.shared.singleChatPublisher(for: conversation.id)
@@ -85,7 +84,6 @@ final class ChatRoomNavigationBarViewModel
     }
     
     // MARK: - Navigation items set
-    ///
     private func setNavigationItems(usingChat chat: Chat)
     {
         if chat.name != self._title {
@@ -114,13 +112,6 @@ final class ChatRoomNavigationBarViewModel
             self._imageUrl = getThumbnailImagePath(from: user.photoUrl)
         }
         
-        /// Currently will not receive updates (blaze plan needs to be active in firebase).
-        ///
-//        if user.isActive == true {
-//            self._status = "Online"
-//        } else {
-//            self._status = "last seen \(user.lastSeen?.formattedAsTimeAgo() ?? "Recently")"
-//        }
     }
     
     private func getThumbnailImagePath(from url: String?) -> String?
@@ -191,4 +182,3 @@ enum NavigationItemChangeField: String
     case lastSeen
     case thumbnailURL
 }
-

@@ -7,20 +7,10 @@
 
 import UIKit
 
-/// One visual row inside `MessageMenuCardView`: a leading symbol + title,
-/// with a translucent highlight while press-selected.
-///
-/// It is intentionally a plain view, not a control: selection is gesture
-/// driven at the card level (the finger may slide across rows while pressed,
-/// like a system context menu), and `MessageMenuCardView` keeps the
-/// selection tracker's touches flowing into the glass hierarchy so Liquid
-/// Glass keeps its interactive behavior underneath the rows.
+// See FootNote.swift - [114]
 final class MenuRowView: UIView
 {
-    /// Square slot the icon renders in, centered in the row.
     static let iconSlot: CGFloat = 18.0
-    /// Called after the option's action ran; the card forwards it to the
-    /// presenter so the overlay gets dismissed.
     var onRowTapped: (() -> Void)?
 
     private let option: MessageMenuOption
@@ -48,8 +38,7 @@ final class MenuRowView: UIView
         let iconView = UIImageView(image: option.image?.withConfiguration(
             UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)))
         iconView.tintColor = option.isDestructive ? .systemRed : .white
-        /// .center: the symbol renders at its configured point size. (.scaleAspectFit
-        /// upscales any smaller glyph back to the slot size, hiding pointSize changes)
+        // See FootNote.swift - [115]
         iconView.contentMode = .center
         iconView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(iconView)
@@ -79,12 +68,9 @@ final class MenuRowView: UIView
     override func layoutSubviews()
     {
         super.layoutSubviews()
-        /// the highlight is a full pill: radius is half its height, which is
-        /// the maximum rounding for the given row size
         highlightOverlay.layer.cornerRadius = highlightOverlay.bounds.height / 2
     }
 
-    /// Drives the highlight from the card's selection tracker.
     func setPressed(_ pressed: Bool)
     {
         UIView.animate(withDuration: 0.12)
@@ -93,7 +79,6 @@ final class MenuRowView: UIView
         }
     }
 
-    /// Runs the option's side effect and notifies the card.
     func performSelection()
     {
         option.action()

@@ -107,8 +107,7 @@ extension AddGroupMembersViewModel
     {
         self.searchTask?.cancel()
 
-        /// keep the previous results visible until the new search concludes,
-        /// so the list never flashes "No users found" mid-search
+        // See FootNote.swift - [106]
         self.isSearching = true
 
         self.searchTask = Task { @MainActor in
@@ -123,8 +122,6 @@ extension AddGroupMembersViewModel
                 return
             }
 
-            /// local matches are shown while they exist; the global search only
-            /// kicks in when no locally-saved user matches the query
             let localResults = excludingExistingParticipants(performLocalUsersSearch(from: normalizedText))
 
             if !localResults.isEmpty
@@ -140,9 +137,7 @@ extension AddGroupMembersViewModel
         }
     }
     
-    /// Same matching rule as the global search (See Footnote.swift [25]):
-    /// every query word must be a prefix of a word in the name or nickname —
-    /// "n" or "la" finds "Navier Lago", but "v", "go" or "vie" do not
+    // See FootNote.swift - [25]
     @MainActor
     private func performLocalUsersSearch(from query: String) -> [User] {
         guard let users = RealmDatabase.shared.retrieveObjects(ofType: User.self) else { return [] }
@@ -173,7 +168,7 @@ extension AddGroupMembersViewModel
               !selectedUsers.isEmpty,
               let authUserID = try? AuthenticationManager.shared.getAuthenticatedUser().uid else { return }
         
-        /// capture before the realm chat gets mutated with the new participants
+        // See FootNote.swift - [107]
         let existingUserIDs = Array(chat.participants.map(\.userID))
         let newParticipants = selectedUsers.map { ChatParticipant(userID: $0.id, unseenMessageCount: 1) }
         let message = createEventMessage(addedUsers: selectedUsers, senderID: authUserID)

@@ -1,11 +1,4 @@
 
-//
-//  ConversationViewModel.swift
-//  ChatUpp
-//
-//  Created by Andrei Pripa on 10/3/23.
-//
-
 import Foundation
 import Combine
 import UIKit
@@ -31,20 +24,12 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
     private(set) var authUser            : AuthenticatedUserData = (try! AuthenticationManager.shared.getAuthenticatedUser())
     private(set) var lastPaginatedMessage: Message?
 
-    /// ascending pagination frontier: the newest message loaded contiguously
-    /// by the ascending pagination chains (local and remote). Live listener
-    /// arrivals can land ABOVE the frontier while pages are still in flight,
-    /// so the next page must anchor at the frontier - anchoring at
-    /// `clusters.last` would skip the whole still-unloaded range below the
-    /// arrival. `nil` means the chain is complete and pages can anchor at
-    /// `clusters.last` again.
+    // See FootNote.swift - [70]
     private var localAscendingFrontier: Message?
     private var remoteAscendingFrontier: Message?
     private var cancellables             = Set<AnyCancellable>()
     
     @Published private(set) var unseenMessagesCount: Int
-    /// IDs of the messages the "Unread Messages" divider was inserted for.
-    /// The divider is removed only once every one of them has been deleted.
     private var unseenTitleMessageIDs: Set<String> = []
     @Published private(set) var schedualedMessagesForRemoval: Set<Message> = []
     @Published private(set) var conversationInitializationStatus: ConversationInitializationStatus?
@@ -94,17 +79,7 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
     
     var shouldAttachListenerToUpcomingMessages: Bool
     {
-        /// See FootNote.swift [7]. The counter-based check
-        /// (`shouldDisplayLastMessage`) is not sufficient here: the Realm
-        /// participant count lags the chats-list sync, so on a cold-start
-        /// fast tap it still reads stale-low while hundreds of unseen
-        /// messages are not yet in Realm - the listener then attaches
-        /// anchored at Realm's newest SAVED message and Firestore's initial
-        /// snapshot bulk-delivers everything after it, inserting the whole
-        /// unseen backlog at open instead of paginating it. Attach only
-        /// when the loaded window's last message IS Realm's newest saved
-        /// message: the listener then anchors at the frontier and delivers
-        /// only genuinely new arrivals.
+        // See FootNote.swift - [7]
         guard let clusterLastID = messageClusterRepository.messageClusters.last?.items.last?.message?.id,
               let realmLastID = conversation?.getLastMessage()?.id
         else { return false }
@@ -141,13 +116,7 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         return conversation?.recentMessageID == clusterRecentMessage?.id
     }
 
-    /// The ascending catch-up chain is complete only when the newest cluster
-    /// message is the chat's recent message AND no ascending frontier is
-    /// still pointing at an unloaded range below it. A live delivery can
-    /// land the recent message in `clusters.last` while pages below it are
-    /// still missing - `isLastMessageFromClusterTheMostRecentInChat` alone
-    /// would then wrongly stop both manual pagination and the badge
-    /// fast-forward, leaving the in-between chunk unreachable.
+    // See FootNote.swift - [71]
     var isAscendingPaginationComplete: Bool
     {
         isLastMessageFromClusterTheMostRecentInChat
@@ -169,10 +138,8 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
             return false
         }
         
-        // Compare local and global/remote unread message counts
         let localUnreadMessageCount = realmService?.getUnreadMessagesCountFromRealm() ?? 0
         return (authParticipantUnreadMessagesCount != localUnreadMessageCount)
-//        && localUnreadMessageCount <= 20
     }
     
     private func setupServices(using conversation: Chat)
@@ -206,24 +173,18 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         initiateConversation()
         ChatRoomSessionManager.activeChatID = conversation.id
  
-//        testMessagesCountAndUnseenCount() // test functions
     }
     
     init(participant: User?)
     {
         self.participant = participant
         self.unseenMessagesCount = 0
-        /// a fresh conversation has nothing to fetch/initialize: mark it finished
-        /// right away, otherwise the chat room view never runs
-        /// `finalizeConversationSetup` and the table is never bottom-anchored,
-        /// so the first message (sent without ever opening the keyboard) lands
-        /// at the top of the table
+        // See FootNote.swift - [72]
         conversationInitializationStatus = .finished
     }
     
     deinit
     {
-//        print(String(describing: Self.self) + " deinit")
     }
     
     private func observeParticipantChanges()
@@ -250,13 +211,11 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
          
         guard let startMessage = messageClusterRepository.messageClusters.last?.items.last?.message
         else {
-            // chat is empty, safe to attache to upcoming messages
             messageListenerService?.addListenerToUpcomingMessages()
             return
         }
 
-        // Attach listener to upcoming messages only if all unseen messages
-        // (if any) have been fetched locally
+        // See FootNote.swift - [7]
         if self.shouldAttachListenerToUpcomingMessages
         {
             messageListenerService?.addListenerToUpcomingMessages()
@@ -286,9 +245,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         cancellables.removeAll()
     }
     
-    /// Prepares the view model for its chat being deleted (e.g. the other
-    /// participant deleted the conversation): stops all listeners and drops
-    /// every live Realm reference before the local data is removed.
     func prepareForChatDeletion()
     {
         isChatDeleted = true
@@ -337,11 +293,7 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         
         var messages = getCurrentMessagesFromCluster()
 
-        /// Preview messages deleted remotely in the meantime (e.g. the
-        /// "left" title deleted while we were out) must be dropped before
-        /// persisting: listeners attached after joining never emit a
-        /// removal for documents already gone, so they would linger as
-        /// ghosts only this user sees.
+        // See FootNote.swift - [73]
         let pendingMessageIDs = RealmDatabase.shared.retrievePendingMessageIdentifiers().map(\.messageID)
         let deletableIDs = messages.map(\.id).filter { !pendingMessageIDs.contains($0) }
         if !deletableIDs.isEmpty,
@@ -368,11 +320,8 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         realmService?.addMessagesToConversationInRealm(messages)
         
         messageClusterRepository.addMessages([newMessage])
-        /// the table only re-applies its snapshot on `datasourceUpdateType`;
-        /// without this the join title stays invisible until the next update
         datasourceUpdateType.send(DatasourceRowAnimation.none)
 
-        //Add new chat row
         ChatManager.shared.broadcastJoinedGroupChat(conversation)
         if let unseenMessage = getUnseenMessage(sortedAscending: false)
         {
@@ -462,7 +411,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         syncMessageWithFirestore(message.freeze(), imageRepository: nil)
     }
     
-    // Extract samples from audio file to generate waveforms
     func generateWaveform(from url: URL) async -> [Float]
     {
         await Task.detached(priority: .userInitiated)
@@ -531,13 +479,7 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
 
         let threadSafeChat = RealmDatabase.shared.makeThreadSafeObject(object: chat)
 
-        /// The detached task below runs off the caller's thread and across
-        /// several awaits during which the live message can be deleted from
-        /// Realm - reading message.id/.voicePath/.timestamp there traps with
-        /// "Object has been deleted or invalidated" (and a live Realm object
-        /// is thread-confined besides). Capture the values it needs up front,
-        /// and freeze the object handed to Firestore: callers already pass a
-        /// frozen copy, but that must not be part of this function's contract.
+        // See FootNote.swift - [74]
         let frozenMessage = message.freeze()
         let messageID = frozenMessage.id
         let messageTimestamp = frozenMessage.timestamp
@@ -584,8 +526,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
             limit: limit)
     }
  
-    /// unseen messages counter update
-    ///
     @MainActor
     func updateMessagesUnseenCounter(numberOfUpdatedMessages: Int,
                                      increment: Bool) async
@@ -594,14 +534,12 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
               numberOfUpdatedMessages > 0 else { return }
         let threadSafeChat = RealmDatabase.shared.makeThreadSafeObject(object: chat)
 
-        /// 1. local unread decrement (Realm)
         await unseenMessageCounterUpdater.updateLocal(
             chat: threadSafeChat,
             userID: authUser.uid,
             delta: -numberOfUpdatedMessages
         )
         
-        // 2. remote unread update
         await unseenMessageCounterUpdater.scheduleRemoteUpdate(
             chatID: chat.id,
             userID: authUser.uid,
@@ -609,8 +547,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         )
     }
     
-    /// update unseen messages
-    ///
     @MainActor
     @discardableResult
     func syncMessagesSeenStatus(startFrom message: Message) async -> Result<Int, Error> {
@@ -623,7 +559,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
 
         let threadSafeChat1 = RealmDatabase.shared.makeThreadSafeObject(object: chat)
 
-        // 2. LOCAL seen update
         let updateResult = await messagesSeenStatusUpdater.updateLocally(
             chat: threadSafeChat1,
             authUserID: authUser.uid,
@@ -634,7 +569,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
             return .success(0)
         }
 
-        // 2. REMOTE seen update (Firebase)
         await messagesSeenStatusUpdater.updateRemote(
             startingFrom: message.id,
             chatID: chat.id,
@@ -645,9 +579,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         return .success(updateResult.updated)
     }
     
-    /// Returns the index path of the OLDEST unseen message.
-    /// In the ascending layout the "Unread Messages" divider is inserted
-    /// in front of it, so the whole unread block stays below the divider.
     func findLastUnseenMessageIndexPath() -> IndexPath?
     {
         for (sectionIndex, messageGroup) in messageClusterRepository.messageClusters.enumerated()
@@ -674,10 +605,7 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         let conversationCellVM = MessageCellViewModel(isUnseenCell: true)
         messageClusterRepository.messageClusters[indexPath.section].items.insert(conversationCellVM, at: indexPath.row)
         
-        /// Track the messages the divider points at, so it can be removed once
-        /// ALL of them are deleted. Seen status can't be used for this check:
-        /// messages get marked seen while the room is open, yet the divider
-        /// stays displayed.
+        // See FootNote.swift - [75]
         unseenTitleMessageIDs = Set(
             messageClusterRepository.messageClusters.flatMap(\.items).compactMap { cellVM in
                 guard let message = cellVM.message, message.senderId != authUser.uid else { return nil }
@@ -690,7 +618,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         )
     }
     
-    /// Removes the "Unread Messages" divider cell once no unseen messages remain.
     private func removeUnseenMessagesTitle()
     {
         unseenTitleMessageIDs.removeAll()
@@ -710,29 +637,23 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
         }
     }
 
-    
-    //TODO: - the whole function should be refactored along with reaction model, for better querying
     @MainActor
     func updateReactionInDataBase(_ reactionEmoji: String, from message: Message)
     {
         RealmDatabase.shared.update(object: message) { realmMessage in
-            // Step 1: Check if user already reacted with any emoji
             var didRemove = false
 
             for reaction in realmMessage.reactions
             {
                 if let index = reaction.userIDs.firstIndex(of: authUser.uid)
                 {
-                    // User already reacted to this message
                     reaction.userIDs.remove(at: index)
                     
                     if reaction.emoji == reactionEmoji
                     {
-                        // Same emoji → toggle off (remove)
                         didRemove = true
                     }
 
-                    // Clean up empty reaction
                     if let index = realmMessage.reactions.firstIndex(where: {  $0.userIDs.isEmpty }) {
                         realmMessage.reactions.remove(at: index)
                     }
@@ -740,7 +661,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
                 }
             }
 
-            // Step 2: Add new reaction only if we didn't just toggle off the same one
             if !didRemove {
                 if let existing = realmMessage.reactions.first(where: { $0.emoji == reactionEmoji }) {
                     existing.userIDs.append(authUser.uid)
@@ -753,7 +673,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
             }
         }
 
-        // Step 3: Sync to Firebase
         let reactions = message.mapReactionsForEncoding(message.reactions)
         guard let conversation = conversation else { return }
         Task {
@@ -779,7 +698,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
                 let path = imageRepository.imagePath(for: key)
                 group.addTask(priority: .utility) {
                     CacheManager.shared.saveData(imageData, toPath: path)
-//                    print("Cached image: \(imageData) \(path)")
                 }
             }
         }
@@ -799,7 +717,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
                             .saveImage(data: imageData,
                                        to: .message(.image(messageID)),
                                        imagePath: path)
-//                        print("Saved Image with path: \(path)")
                     } catch {
                         print("Error in uploading images: \(error)")
                     }
@@ -808,8 +725,6 @@ class ChatRoomViewModel : SwiftUI.ObservableObject
             await group.waitForAll()
         }
     }
-    
-    // fetch image from message
     
     @MainActor
     private func downloadImageData(from message: Message) async
@@ -865,20 +780,7 @@ extension ChatRoomViewModel
         else { initializeWithLocalData() }
     }
     
-    /// A stale remote unseen counter (e.g. a failed/raced remote decrement)
-    /// keeps claiming unseen messages that no longer exist unseen anywhere.
-    /// That mismatch makes `shouldFetchNewMessages` true and
-    /// `shouldDisplayLastMessage` false for a chat whose local data is already
-    /// complete: the room then takes the remote initialization path on every
-    /// open, local pagination stays disabled (every page comes from the
-    /// network) and the chat's recent message is dropped from the initial
-    /// load, only re-appearing after the user scrolls up and back down.
-    /// When the counter claims more unseen messages than the local db has,
-    /// verify against the remote db first: if no unseen message exists there,
-    /// the counter is stale and gets reset to the real local unseen count
-    /// (locally and remotely).
-    /// Group chats are skipped: their unseen state lives in `seenBy` and has
-    /// no single remote "any unseen message?" check.
+    // See FootNote.swift - [76]
     @MainActor
     private func reconcileUnseenCounterIfNeeded() async
     {
@@ -918,9 +820,6 @@ extension ChatRoomViewModel
     {
         await reconcileUnseenCounterIfNeeded()
         
-        /// the reconciliation may clear a stale unseen counter, which turns
-        /// the remote initialization off for chats whose local data is
-        /// already complete
         if shouldFetchNewMessages
         {
             await initializeWithRemoteData()
@@ -969,11 +868,7 @@ extension ChatRoomViewModel
             messages.removeLast()
         }
         messageClusterRepository.addMessages(messages)
-        /// Seed both ascending frontiers at the newest contiguously loaded
-        /// message (end of the initial ascending slice). The gapped fetch
-        /// below appends the newest chunk at the bottom; without seeding,
-        /// later pages anchor at `clusters.last` (= recent) and the
-        /// unloaded middle chunk becomes unreachable this session.
+        // See FootNote.swift - [77]
         if let lastInitialMessage = messages.last,
            lastInitialMessage.id != conversation?.recentMessageID
         {
@@ -983,15 +878,11 @@ extension ChatRoomViewModel
         validateMessagesForDeletion(messages)
         updateChatOpenStatusIfNeeded()
         
-        /// Capture the anchor id before the Task: Realm messages are
-        /// thread-confined and the unstructured Task runs off-main.
         let gapAnchorID = messages.last?.id ?? ""
         Task {
             let gapMessages = gapAnchorID.isEmpty ? []
                 : await messageListenerService?.fetchGappedMessages(startingAfter: gapAnchorID) ?? []
             if !gapMessages.isEmpty {
-                /// gapped messages continue the loaded slice upward from
-                /// its last message - they land directly below it
                 await handleAddedMessages(gapMessages)
             }
             await MainActor.run {
@@ -1013,11 +904,10 @@ extension ChatRoomViewModel
             let messagesDescending = conversation.getMessages(
                 startingFrom: message.id,
                 isMessageIncluded: false,
-                ascending: false).reversed() /// older than unseen, converted to ascending
+                ascending: false).reversed()
             return Array(messagesDescending + messagesAscending)
         } else {
             let limit = ObjectsPaginationLimit.localMessages * 2
-            /// newest `limit` messages, returned ascending (oldest -> newest)
             let messages = conversation.getMessagesResults(ascending: false).prefix(limit).reversed()
             return Array(messages)
         }
@@ -1027,7 +917,7 @@ extension ChatRoomViewModel
     func paginateAdditionalLocalMessages(ascending: Bool) async -> Bool
     {
         guard !isChatDeleted else { return false }
-        guard conversation?.realm != nil else {return false} // if group chat that we are not member of is opened
+        guard conversation?.realm != nil else {return false}
         guard !shouldFetchNewMessages else {return false}
         var paginatedMessages = prepareAdditionalMessagesForConversation(ascending: ascending)
         let recentMessageIsPresent = paginatedMessages.contains(where: { $0.id == conversation?.recentMessageID })
@@ -1036,7 +926,7 @@ extension ChatRoomViewModel
         {
             if paginatedMessages.count > 1 && shouldFetchNewMessages
             {
-                paginatedMessages = paginatedMessages.dropLast() // drop recent message. See FootNote.swift [8]
+                paginatedMessages = paginatedMessages.dropLast() // See FootNote.swift - [8]
             }
             else if shouldFetchNewMessages
             {
@@ -1049,17 +939,7 @@ extension ChatRoomViewModel
            lastMessage.id == conversation?.recentMessageID,
            !paginatedMessages.isEmpty
         {
-            /// Chain-completion claim: this page says the frontier now reaches
-            /// the chat's recent message, which clears both frontiers below.
-            /// The page came from the local list, though, and the list can
-            /// contain a gap (a later chunk saved while the middle was never
-            /// fetched): `getMessages` then returns the first messages AFTER
-            /// the gap, the frontier jumps it, and the missing chunk becomes
-            /// unreachable - in this session and on reopen. Verify the WHOLE
-            /// page against the remote successors of the anchor before
-            /// trusting the claim (head-only verification passes when the
-            /// page tail jumps the gap); on mismatch refuse the page so
-            /// remote pagination fills the gap from the frontier instead.
+            // See FootNote.swift - [78]
             let anchorMessage = localAscendingFrontier
                 ?? messageClusterRepository.messageClusters.last?.items.last?.message
             if let anchorMessage,
@@ -1081,23 +961,15 @@ extension ChatRoomViewModel
         if !paginatedMessages.isEmpty
         {
             messageClusterRepository.addMessages(paginatedMessages)
-            /// `paginatedMessages` is ascending, so anchor the follow-up listener
-            /// at the far end of the page in the fetch direction.
             self.lastPaginatedMessage = ascending ? paginatedMessages.last : paginatedMessages.first
 
             if ascending
             {
-                /// advance both ascending frontiers to the page's newest
-                /// message (the remote chain re-anchors at the contiguous
-                /// frontier too, so it never refetches past the local chain)
                 localAscendingFrontier = paginatedMessages.last
                 remoteAscendingFrontier = paginatedMessages.last
 
                 if paginatedMessages.last?.id == conversation?.recentMessageID
                 {
-                    /// caught up with the chat's recent message: both chains
-                    /// are contiguous again, future pages anchor at
-                    /// `clusters.last` again
                     localAscendingFrontier = nil
                     remoteAscendingFrontier = nil
                 }
@@ -1114,10 +986,6 @@ extension ChatRoomViewModel
         
         if ascending
         {
-            /// catch-up / newer messages: anchor at the ascending frontier
-            /// (the newest contiguously loaded message) - a live arrival in
-            /// `clusters.last` must not make the chain skip the still
-            /// unloaded range below it
             guard let startMessage = localAscendingFrontier
                 ?? messageClusterRepository.messageClusters.last?.items.last?.message
             else {return [] }
@@ -1125,14 +993,10 @@ extension ChatRoomViewModel
             let messages = conversation.getMessages(startingFrom: startMessage.id,
                                                     isMessageIncluded: false,
                                                     ascending: true)
-            return messages /// already ascending
+            return messages
         }
         
-        /// older messages: anchor at the oldest loaded message, fetch downwards.
-        /// The first item can be the "Unseen Messages" divider cell (it holds
-        /// no message), so anchor at the first real message instead - otherwise
-        /// local pagination would bail out and hand over to remote pagination
-        /// even though the local db still has older messages.
+        // See FootNote.swift - [79]
         let oldestLoadedItems = messageClusterRepository.messageClusters.first?.items ?? []
         guard let startMessage = oldestLoadedItems.compactMap({ $0.message }).first
         else {return [] }
@@ -1140,7 +1004,7 @@ extension ChatRoomViewModel
         let messages = conversation.getMessages(startingFrom: startMessage.id,
                                                 isMessageIncluded: false,
                                                 ascending: false)
-        return Array(messages.reversed()) /// converted to ascending
+        return Array(messages.reversed())
     }
     
     private func getUnseenMessage(sortedAscending: Bool) -> Message?
@@ -1164,7 +1028,6 @@ extension ChatRoomViewModel
     {
         if !messages.isEmpty
         {
-            /// `messages` are already ascending (oldest -> newest)
             messageClusterRepository.addMessages(messages)
         }
         conversationInitializationStatus = .finished
@@ -1172,8 +1035,7 @@ extension ChatRoomViewModel
     
     // MARK: - Messages check for deletion
     
-    /// See FootNote.swift [6]
-    ///
+    // See FootNote.swift - [6]
     private func bindToDeletedMessages()
     {
         $deletedMessageIDs
@@ -1201,8 +1063,7 @@ extension ChatRoomViewModel
     {
         guard !isChatDeleted, let chatID = conversation?.id else {return}
         
-        /// messages queued for delivery are intentionally missing from remote db,
-        /// so they must not be treated as remotely deleted. See FootNote.swift [29]
+        // See FootNote.swift - [29]
         let pendingMessageIDs = RealmDatabase.shared.retrievePendingMessageIdentifiers().map(\.messageID)
         let messageIDs = messages.map { $0.id }.filter { !pendingMessageIDs.contains($0) }
         guard !messageIDs.isEmpty else {return}
@@ -1322,14 +1183,14 @@ extension ChatRoomViewModel
     private func bindToMessages()
     {
         messageListenerService?.$updatedMessages
-            .debounce(for: .seconds(0.5), /// See FootNote.swift [18]
+            .debounce(for: .seconds(0.5), // See FootNote.swift - [18]
                       scheduler: DispatchQueue.main)
             .filter { !$0.isEmpty }
             .sink { [weak self] messagesTypes in
                 guard let self = self else { return }
                 self.messageListenerService?.updatedMessages.removeAll()
                 Task {
-                    guard self.conversation?.isInvalidated == false else {return} // See FootNote.swift [11]
+                    guard self.conversation?.isInvalidated == false else {return} // See FootNote.swift - [11]
                     await self.remoteMessagePaginator?.perform {
                         await self.processMessageChanges(messagesTypes)
                     }
@@ -1353,19 +1214,13 @@ extension ChatRoomViewModel
     {
         guard !isChatDeleted else { return }
         
-        // Group messages by change type
         let groupedMessages = Dictionary(grouping: messagesTypes) { $0.changeType }
         
         let removedMessages = Set(groupedMessages[.removed]?.map(\.data) ?? [])
         let modifiedMessages = Set(groupedMessages[.modified]?.map(\.data) ?? [])
         let addedMessages = Set(groupedMessages[.added]?.map(\.data) ?? [])
         
-        // Filter out messages that are also being removed
-        /// A document reported removed AND added in the same batch only
-        /// moved position inside a limit-window listener (Firestore emits
-        /// removed+added pairs for moves) - it was not deleted. Handling
-        /// the removed side alone deleted live messages from the clusters
-        /// (and Realm), and the removal apply reset the scroll offset.
+        // See FootNote.swift - [80]
         let pairedIDs = Set(addedMessages.map(\.id))
             .union(modifiedMessages.map(\.id))
         let effectiveRemovedMessages = Set(removedMessages.filter { !pairedIDs.contains($0.id) })
@@ -1375,7 +1230,6 @@ extension ChatRoomViewModel
 
         await fetchMessagesMetadata(filteredAdded)
 
-        // wait for message pagination to finish if any
         await isPaginationInactiveStream.first(where: { true })
 
         await self.handleRemovedMessages(Array(effectiveRemovedMessages))
@@ -1383,7 +1237,6 @@ extension ChatRoomViewModel
         await self.handleModifiedMessage(Array(filteredModified))
     }
 
-    /// Use this variable before updating realm with new message
     var isMostRecentMessagePaginated: Bool
     {
         conversation?.getLastMessage()?.id == messageClusterRepository.messageClusters.last?.items.last?.message?.id ? true : false
@@ -1419,13 +1272,11 @@ extension ChatRoomViewModel
                 ofType: Message.self,
                 primaryKey: remoteMessage.id
             ) else {
-                // Message does not exist locally, treat as new
                 newMessages.append(remoteMessage)
                 continue
             }
            
-            /// See FootNote.swift [12]
-            ///
+            // See FootNote.swift - [12]
             let dbMessageMarkedAsSeen = dbMessage.messageSeen ?? dbMessage.seenBy.contains(authUser.uid)
             let remoteMessageMarkedAsSeen = remoteMessage.messageSeen ?? remoteMessage.seenBy.contains(authUser.uid)
 
@@ -1436,7 +1287,6 @@ extension ChatRoomViewModel
 
                 updatedMessages.append(updatedMessage)
             } else {
-                // Use remote version as-is
                 updatedMessages.append(remoteMessage)
             }
         }
@@ -1447,10 +1297,8 @@ extension ChatRoomViewModel
 
         if insert
         {
-            /// gapped (older) messages land at the top of the list
             messageClusterRepository.insertMessagesInOrder(newMessages)
         } else {
-            /// newly received messages land at the bottom of the list
             messageClusterRepository.addMessages(newMessages)
         }
         
@@ -1475,7 +1323,6 @@ extension ChatRoomViewModel
             
             guard let cellVMIndex = messageClusterRepository.messageClusters[clusterIndex].items.firstIndex(where: { $0.message?.id == message.id } ) else {continue}
             
-            /// the newest message lives in the last cluster's last item
             let wasMostRecentMessage = clusterIndex == messageClusterRepository.messageClusters.count - 1 &&
                 cellVMIndex == messageClusterRepository.messageClusters[clusterIndex].items.count - 1
             
@@ -1489,11 +1336,7 @@ extension ChatRoomViewModel
             {
                 didRemoveMostRecentMessage = true
 
-                /// Sender avatars are rendered only in group chats (see
-                /// MessageLayoutManager). In a private chat the surviving
-                /// newest cell must not be force-shown an avatar: the private
-                /// layout has no avatar size, so the stray avatar image ends
-                /// up rendered over the newest message.
+                // See FootNote.swift - [81]
                 if conversation?.isGroup == true,
                    let lastClusterIndex = messageClusterRepository.messageClusters.indices.last,
                    let lastItemIndex = messageClusterRepository.messageClusters[lastClusterIndex].items.indices.last
@@ -1515,11 +1358,7 @@ extension ChatRoomViewModel
             }
         }
         
-        /// Deferred until the whole batch is removed: an intermediate newest
-        /// message may itself be deleted later in this batch, and the Realm
-        /// removal below invalidates it before an in-loop Task would run.
-        /// Capture the final survivor's id/timestamp as values - never hand
-        /// the live Realm object to the async update.
+        // See FootNote.swift - [82]
         if didRemoveMostRecentMessage,
            let recentMessage = recentMessageItem?.message
         {
@@ -1531,9 +1370,6 @@ extension ChatRoomViewModel
             }
         }
 
-        /// If the deleted messages were the last unseen ones the divider was
-        /// inserted for, drop the "Unread Messages" divider (it is removed
-        /// with the same `.fade` update as the deleted cells).
         if !unseenTitleMessageIDs.isEmpty
         {
             unseenTitleMessageIDs.subtract(messages.map(\.id))
@@ -1553,7 +1389,6 @@ extension ChatRoomViewModel
     {
         guard !isChatDeleted, !messages.isEmpty else {return}
         
-        /// Message update is handled from within cell
         RealmDatabase.shared.add(objects: messages)
     }
     
@@ -1649,17 +1484,11 @@ extension ChatRoomViewModel
         nonisolated(unsafe) let unsafeReferencedMessage = referencedMessage
         if realmRefMessage == nil
         {
-            /// A group opened before joining has no Realm-backed
-            /// conversation, so the save below no-ops there; keep the
-            /// fetched message in memory for the reply views instead.
             ReferencedMessageStore.shared.store(referencedMessage)
             await MainActor.run {
                 self.realmService?.addMessagesToConversationInRealm([unsafeReferencedMessage])
             }
         }
-//        await MainActor.run {
-//            realmRefMessage == nil ?  self.realmService?.addMessagesToConversationInRealm([referencedMessage]) : ()
-//        }
     }
 
     @MainActor
@@ -1705,7 +1534,6 @@ extension ChatRoomViewModel
         switch fetchStrategy
         {
         case .ascending(let startAtMessage, let included):
-            /// already ascending
             return try await FirebaseChatService.shared.fetchMessagesFromChat(
                 chatID: conversation.id,
                 startingFrom: startAtMessage?.id,
@@ -1713,7 +1541,6 @@ extension ChatRoomViewModel
                 fetchDirection: .ascending
             )
         case .descending(let startAtMessage, let included):
-            /// Firestore returns newest -> oldest; reverse so callers get ascending
             let messages = try await FirebaseChatService.shared.fetchMessagesFromChat(
                 chatID: conversation.id,
                 startingFrom: startAtMessage?.id,
@@ -1722,7 +1549,6 @@ extension ChatRoomViewModel
             )
             return Array(messages.reversed())
         case .hybrit(let startAtMessage):
-            /// older-than-anchor (descending) + anchor-and-newer (ascending) => ascending
             let descendingMessages = try await FirebaseChatService.shared.fetchMessagesFromChat(
                 chatID: conversation.id,
                 startingFrom: startAtMessage.id,
@@ -1745,15 +1571,8 @@ extension ChatRoomViewModel
         let startMessage: Message?
         
         if direction == .ascending {
-            /// newer/catch-up: anchor at the ascending frontier (the newest
-            /// contiguously loaded message). A live arrival in `clusters.last`
-            /// must not make the remote chain skip the still-unloaded range
-            /// below it - mirror of the local chain's anchor in
-            /// `prepareAdditionalMessagesForConversation`
             startMessage = remoteAscendingFrontier ?? recentMessageItem?.message
         } else {
-            /// older: anchor at the oldest loaded message.
-            /// It can be UnseenMessagesTitle, so take the first real message instead.
             guard let items = messageClusterRepository.messageClusters.first?.items else { return nil }
                   
             if let firstItem = items.first, firstItem.displayUnseenMessagesTitle == true
@@ -1804,7 +1623,7 @@ extension ChatRoomViewModel
             return .descending(startAtMessage: lastSeenMessage, included: true)
         }
 
-        return .none // would trigger only if isChatFetchedFirstTime and chat is empty
+        return .none
     }
 }
 
@@ -1840,8 +1659,6 @@ extension ChatRoomViewModel
         let newMessages = try await fetchConversationMessages(using: strategy)
         guard !newMessages.isEmpty else
         {
-            /// nothing newer exists remotely: the ascending chain is complete
-            /// (both frontiers - the local one never points past the remote)
             if direction == .ascending {
                 remoteAscendingFrontier = nil
                 localAscendingFrontier = nil
@@ -1851,9 +1668,6 @@ extension ChatRoomViewModel
 
         if direction == .ascending
         {
-            /// advance the remote ascending frontier to the page's newest
-            /// message; live listener arrivals above it are delivered by the
-            /// upcoming listener, not by pagination
             remoteAscendingFrontier = newMessages.last
             localAscendingFrontier = newMessages.last
             if newMessages.last?.id == conversation?.recentMessageID
@@ -1868,8 +1682,6 @@ extension ChatRoomViewModel
         
         if conversation?.realm != nil
         { 
-            /// `newMessages` is ascending (oldest of the page first); attach the
-            /// live listener from the oldest of the page, ascending, covering the page.
             let startMessage = newMessages.first!
             realmService?.addMessagesToConversationInRealm(newMessages)
             messageListenerService?.addListenerToExistingMessages(
@@ -1899,8 +1711,6 @@ extension ChatRoomViewModel
     {
         guard let conversation = conversation, !conversation.isInvalidated else { return [] }
         
-        /// A group opened by a non-member has no Realm-backed conversation:
-        /// its messages are never persisted and live only in the loaded clusters.
         let messages: [Message] = conversation.realm == nil
             ? getCurrentMessagesFromCluster()
             : Array(conversation.conversationMessages)
@@ -1917,7 +1727,6 @@ extension ChatRoomViewModel
             }
     }
 }
-
 
 extension ChatRoomViewModel
 {

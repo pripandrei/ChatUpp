@@ -1,10 +1,4 @@
 
-//  ConversationCellViewModel.swift
-//  ChatUpp
-//
-//  Created by Andrei Pripa on 11/22/23.
-//
-
 import Foundation
 import Combine
 
@@ -31,7 +25,6 @@ final class MessageCellViewModel
     private(set) var displayUnseenMessagesTitle: Bool?
     private(set) var displaySkeletonBar: Bool?
     private(set) var senderImageDataSubject = PassthroughSubject<Data, Never>()
-//    private var cancellables: Set<AnyCancellable> = []
     
     private(set) var visibilitySenderAvatarSubject = PassthroughSubject<Bool, Never>()
     
@@ -54,7 +47,6 @@ final class MessageCellViewModel
     
     deinit
     {
-//        print(String(describing: Self.self), "deinit")
     }
     
     lazy var messageSender: User? = {
@@ -71,8 +63,6 @@ final class MessageCellViewModel
         return message?.senderId == authUserID ? .right : .left
     }
     
-    /// internal functions
-    ///
     func updateMessage(_ message: Message)
     {
         self.message = message
@@ -102,4 +92,3 @@ enum MessageAlignment {
     case right
     case center
 }
-

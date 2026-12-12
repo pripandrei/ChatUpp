@@ -15,7 +15,6 @@ struct ReactionPresentationSheetView: View
     {
         List
         {
-//            ForEach(viewModel.message.reactions, id: \.emoji) { reaction in
             ForEach(viewModel.reactions, id: \.emoji) { reaction in
                 userReactionView(reaction)
             }
@@ -43,11 +42,3 @@ extension ReactionPresentationSheetView
         }
     }
 }
-
-
-//#Preview {
-//    let message = Message(id: "tester", messageBody: "hello test message", senderId: "asdasd", timestamp: Date(), messageSeen: nil, isEdited: false, imagePath: nil, imageSize: nil, repliedTo: nil)
-////    ReactionBadgeView(sourceMessage: message)
-//    let vm = ReactionViewModel(message: message)
-//    ReactionPresentationSheetView(viewModel: vm)
-//}

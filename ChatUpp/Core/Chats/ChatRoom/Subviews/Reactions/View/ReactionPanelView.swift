@@ -3,9 +3,6 @@ import SwiftUI
 
 extension ReactionPanelView { static let panelHeight: CGFloat = 50 }
 
-/// Edge the expanding rounded background is anchored to: `.trailing` reveals
-/// the panel from right to left (own messages), `.leading` from left to right
-/// (other users' messages).
 enum ReactionPanelAnchor
 {
     case leading
@@ -30,7 +27,6 @@ struct ReactionPanelView: View
                 .fill(Color(#colorLiteral(red: 0.2106938958, green: 0.1273534, blue: 0.2237152457, alpha: 0.7475769501)))
                 .overlay(content: {
                     RoundedRectangle(cornerRadius: 28)
-//                    Rectangle()
                         .strokeBorder(Color(#colorLiteral(red: 0.3875865638, green: 0.2960451245, blue: 0.3973323107, alpha: 1)), lineWidth: 1)
                 })
                 .frame(width: showReactionsBackground ? 312 : 0, height: Self.panelHeight)
@@ -39,13 +35,11 @@ struct ReactionPanelView: View
                     value: showReactionsBackground
                 )
             
-            // Reaction Emojis
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 20)
                 {
                     ForEach(ReactionType.allCases) { reaction in
                         Text(verbatim: reaction.rawValue)
-//                            .font(.system(size: 17)) // Add explicit font size
                             .scaleEffect(visibleReactions.contains(reaction) ? 1.6 : 0)
                             .onTapGesture
                         {
@@ -55,10 +49,9 @@ struct ReactionPanelView: View
                     }
                 }
                 .padding(.leading)
-                .padding(.vertical, 18) // Add vertical padding
+                .padding(.vertical, 18)
             }
             
-//            .background(.blue)
             .frame(width: 312, height: Self.panelHeight, alignment: .center)
             .clipShape(RoundedRectangle(cornerRadius: 28))
         }
@@ -115,10 +108,6 @@ struct MessageListView_Previews: PreviewProvider
     static var previews: some View
     {
         let message = Message(id: "tester", messageBody: "hello test message", senderId: "asdasd", timestamp: Date(), messageSeen: nil, isEdited: false, imagePath: nil, imageSize: nil, repliedTo: nil)
-//        let vm = ReactionPanelViewModel(message: message)
-//        ReactionPanelView(viewModel: vm)
         ReactionPanelView()
     }
 }
-
-

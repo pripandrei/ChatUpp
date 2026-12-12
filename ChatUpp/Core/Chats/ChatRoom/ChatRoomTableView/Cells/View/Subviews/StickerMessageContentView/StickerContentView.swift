@@ -8,7 +8,6 @@
 import UIKit
 import Combine
 
-
 final class StickerMessageContentView: UIView, RelayoutNotifying
 {
     private let stickerView :StickerView
@@ -50,7 +49,6 @@ final class StickerMessageContentView: UIView, RelayoutNotifying
         stickerComponentsView.cleanupContent()
         replyToMessageStackView?.removeFromSuperview()
         replyToMessageStackView = nil
-//        print("deinit sticker content view")
     }
     
     //MARK: - UI setup
@@ -88,7 +86,7 @@ final class StickerMessageContentView: UIView, RelayoutNotifying
         ])
     }
 
-    private func adjustStickerAlignment(_ alignment: MessageAlignment) // rename
+    private func adjustStickerAlignment(_ alignment: MessageAlignment)
     {
         let containerViewSideConstraint = alignment == .right ?
         containerView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -15) :
@@ -216,18 +214,11 @@ extension StickerMessageContentView
     }
 }
 
-
 extension StickerMessageContentView: FrameTickRecievable
 {
     func didReceiveFrameTick(deltaTime: TimeInterval)
     {
         guard !isRendering else { return }
-
-        //  Drop frames if renderer lags
-//        if CACurrentMediaTime() - lastRenderTime < (1.0 / 60.0)
-//        {
-//            return
-//        }
 
         lastRenderTime = CACurrentMediaTime()
         isRendering = true

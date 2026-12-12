@@ -17,7 +17,6 @@ final class ConversationMessageListenerService
     private var cancellables: Set<AnyCancellable> = []
 
     deinit {
-//        deinitDescription(for: Self.self)
     }
     
     @Published var updatedMessages: [DatabaseChangedObject<Message>] = []
@@ -46,7 +45,7 @@ final class ConversationMessageListenerService
     {
         guard let conversationID = conversation?.id else { return }
         let startMessage = conversation?.getLastMessage() 
-        let messageID = startMessage?.id ?? "fake_ID" // random fake id, to skip listening from message and instead use current date (timestamp) below
+        let messageID = startMessage?.id ?? "fake_ID" // See FootNote.swift - [83]
         let messageTimestamp = startMessage?.timestamp ?? Date()
  
         Task { [weak self] in
@@ -103,13 +102,7 @@ final class ConversationMessageListenerService
             }.store(in: &cancellables)
     }
     
-    /// Fetch the chunk adjacent to the loaded slice, ascending from its
-    /// last message toward Realm's newest. Fetching descending from the
-    /// newest instead preloaded the FINAL chunk at the bottom, forcing
-    /// every later page to insert in the middle (above the viewport,
-    /// teleporting the offset mid-scroll). Bounded by the range overload's
-    /// limit; anything beyond one chunk paginates in normally.
-    ///
+    // See FootNote.swift - [69]
     @MainActor
     func fetchGappedMessages(startingAfter anchorID: String) async -> [Message]
     {

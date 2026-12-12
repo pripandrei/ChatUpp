@@ -18,15 +18,14 @@ class MessageLabel: YYLabel
     
     var messageUpdateType: MessageUpdateType?
     
-    /// Override to prevent message label text streching or shrinking
-    /// when label size changes
+    // See FootNote.swift - [98]
     
     override func action(for layer: CALayer, forKey event: String) -> CAAction?
     {
         if messageUpdateType == .edited
         {
             if event == "bounds" || event == "position" {
-                return NSNull() // Disables implicit animations for these keys
+                return NSNull() // See FootNote.swift - [98]
             }
         }
         return super.action(for: layer, forKey: event)

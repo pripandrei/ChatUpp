@@ -8,8 +8,6 @@
 import Foundation
 import Combine
 
-
-
 //MARK: - firebase service
 
 final class ConversationFirestoreService
@@ -26,7 +24,6 @@ final class ConversationFirestoreService
     }
     
     deinit {
-//        deinitDescription(for: Self.self)
     }
     
     func getFirstUnseenMessageFromFirestore(from chatID: String) async throws -> Message?
@@ -138,12 +135,6 @@ final class ConversationFirestoreService
                                                                        chatID: conversation!.id,
                                                                        type: type
                 )
-//                if let type
-//                {
-//                    try await FirebaseChatService.shared.updateMessageType(type,
-//                                                                           messageID: messageID,
-//                                                                           chatID: conversation!.id)
-//                }
             } catch {
                 print("unable to edit message in firestore: \(error)")
             }

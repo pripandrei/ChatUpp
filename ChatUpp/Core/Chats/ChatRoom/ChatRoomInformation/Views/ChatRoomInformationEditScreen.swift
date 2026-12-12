@@ -12,7 +12,6 @@ struct ChatRoomInformationEditScreen: View
 {
     @Environment(\.dismiss) private var dismiss
     
-//    @ObservedObject var viewModel: ChatRoomInformationEditViewModel
     @StateObject private var viewModel: ChatRoomInformationEditViewModel
     @State private var photoPickerItem: PhotosPickerItem?
     @State private var imageDataContainer: IdentifiableItem<Data>?
@@ -83,7 +82,6 @@ struct ChatRoomInformationEditScreen: View
         }
     }
 }
-
 
 //MARK: - Edit Option Fields
 extension ChatRoomInformationEditScreen

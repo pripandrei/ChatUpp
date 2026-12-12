@@ -8,7 +8,6 @@
 import Foundation
 import Combine
 
-
 //MARK: - realm service
 
 final class ConversationRealmService
@@ -41,7 +40,7 @@ final class ConversationRealmService
             }
         }
         
-        /// See Footnote.swift [2]
+        // See FootNote.swift - [2]
         messages.forEach { message in
             if message.realm == nil {
                 RealmDatabase.shared.add(object: message)

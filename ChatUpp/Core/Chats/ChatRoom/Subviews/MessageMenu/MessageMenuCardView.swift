@@ -7,39 +7,21 @@
 
 import UIKit
 
-/// A static re-creation of the system context-menu card: a frosted, blurred,
-/// rounded bar of rows (each with a leading symbol and a title), separated
-/// by hairlines between row groups. Rows run their action and then notify
-/// the owner so the overlay can be dismissed.
-///
-/// On iOS 26+ the card is real Liquid Glass (`UIGlassEffect`) with
-/// `isInteractive` on, so the glass responds to touches (press / bend) -
-/// which requires the rows to live inside the effect view's `contentView`,
-/// the only hierarchy through which the glass receives touch events.
 final class MessageMenuCardView: UIView
 {
     static let rowHeight: CGFloat = 45.6
     static let cornerRadius: CGFloat = 26.0
     private static let separatorHeight: CGFloat = 0.5
-    /// Space above the first and below the last row inside the card.
     private static let verticalPadding: CGFloat = 9
-    /// Leading/trailing inset. Geometric equality with the top/bottom gap
-    /// (verticalPadding + (rowHeight - iconSlot) / 2 = 22.8) still reads
-    /// optically short, because SF Symbol glyphs and text caps don't fill
-    /// their layout boxes - so this is tuned by eye instead.
+    // See FootNote.swift - [116]
     private static let horizontalPadding: CGFloat = 27.8
-    /// min / max card width the title measurement can land between
     static let minimalWidth: CGFloat = 230.0
 
-    /// Invoked every time one of the rows completes its action; the
-    /// presenter uses it to dismiss the overlay.
     var onSelectionHandled: (() -> Void)?
 
     private let optionGroups: [[MessageMenuOption]]
     private let rowsStack = UIStackView()
     private var rows: [MenuRowView] = []
-    /// The row currently highlighted by the finger while it slides across
-    /// the rows; on lift, this row's selection is performed.
     private var pressedRow: MenuRowView?
 
     private lazy var selectionTracker: UILongPressGestureRecognizer =
@@ -47,9 +29,6 @@ final class MessageMenuCardView: UIView
         let tracker = UILongPressGestureRecognizer(target: self,
                                                    action: #selector(handleSelectionTracker(_:)))
         tracker.minimumPressDuration = 0.01
-        /// touches keep flowing into the glass hierarchy while the finger
-        /// presses / slides, so interactive Liquid Glass underneath can keep
-        /// reacting; the rows are plain views and do nothing on their own
         tracker.cancelsTouchesInView = false
         return tracker
     }()
@@ -75,9 +54,6 @@ final class MessageMenuCardView: UIView
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// The size the card needs for its rows: width comes from the widest
-    /// title (clamped to look like the system card), height from the rows
-    /// and the separators between groups.
     static func preferredSize(for optionGroups: [[MessageMenuOption]]) -> CGSize
     {
         let font = UIFont.systemFont(ofSize: 17)
@@ -95,7 +71,6 @@ final class MessageMenuCardView: UIView
             }
         }
 
-        // horizontal padding + icon slot + gap + title + horizontal padding
         let contentWidth = Self.horizontalPadding + MenuRowView.iconSlot + 10.5 + maxTitleWidth
             + Self.horizontalPadding
         let width = min(240.0, max(Self.minimalWidth, contentWidth))
@@ -115,17 +90,10 @@ final class MessageMenuCardView: UIView
         layer.shadowRadius = 24
     }
 
-    /// Liquid Glass on iOS 26+, frosted material below. Both branches keep
-    /// the card translucent so the blurred room shows through, in the same
-    /// tone as the preview's backdrop blur
-    /// (`MessageMenuPresenter` entrance, `.systemUltraThinMaterialDark`).
     static func menuEffect() -> UIVisualEffect
     {
         if #available(iOS 26.0, *)
         {
-            /// Untinted glass keeps the material's own depth: filling it dark
-            /// turns the card into a flat opaque surface, which reads heavier
-            /// than the frosted backdrop next to it.
             let glass = UIGlassEffect(style: .regular)
             glass.isInteractive = true
             return glass
@@ -141,11 +109,7 @@ final class MessageMenuCardView: UIView
         effectView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(effectView)
 
-        /// Rows live inside the effect view's `contentView` (UIKit's
-        /// sanctioned hierarchy) so that interactive glass - and the blurred
-        /// material alike - remain the touch-owning visual layer underneath
-        /// the rows. No extra tint layer: the card shows the frosted
-        /// material only, same translucency as the backdrop blur.
+        // See FootNote.swift - [117]
         let rowsStack = self.rowsStack
         rowsStack.axis = .vertical
         rowsStack.alignment = .fill
@@ -193,10 +157,6 @@ final class MessageMenuCardView: UIView
 
     // MARK: Drag-select tracking
 
-    /// While the finger is pressed the selection follows it across the rows
-    /// (system context-menu behavior): highlight switches on slide, clears
-    /// when the finger leaves the rows, and the row under the finger on lift
-    /// runs its action.
     @objc private func handleSelectionTracker(_ tracker: UILongPressGestureRecognizer)
     {
         let locationInCard = tracker.location(in: self)

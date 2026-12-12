@@ -8,10 +8,7 @@
 import Foundation
 import Combine
 
-/// Referenced (replied-to) messages fetched for chats that are never
-/// persisted locally — a group opened before joining. There is no
-/// Realm-backed conversation to save them into, so they are kept in
-/// memory for `MessageContentViewModel` to resolve its reply views.
+// See FootNote.swift - [94]
 final class ReferencedMessageStore
 {
     static let shared = ReferencedMessageStore()
@@ -64,7 +61,6 @@ final class MessageContentViewModel
     }
     
     deinit {
-//            print(String(describing: Self.self), "deinit")
     }
 
     lazy var messageSender: User? = {
@@ -72,7 +68,6 @@ final class MessageContentViewModel
         return RealmDatabase.shared.retrieveSingleObject(ofType: User.self, primaryKey: key)
     }()
     
-    /// use computed property cause name can change
     var referencedMessageSenderName: String?
     {
         guard let referencedMessageID = referencedMessage?.senderId else { return nil }
@@ -102,7 +97,6 @@ final class MessageContentViewModel
         return message?.senderId == authUserID ? .right : .left
     }
 
-    /// internal functions
     func getTextForReplyToMessage() -> String
     {
         switch referencedMessage?.type
@@ -115,8 +109,6 @@ final class MessageContentViewModel
         }
     }
     
-    /// private functions
-
     private func setupComponents(from message: Message)
     {
         if let repliedToMessageID = message.repliedTo {
@@ -127,9 +119,6 @@ final class MessageContentViewModel
     
     private func setReferencedMessage(usingMessageID messageID: String)
     {
-        /// Realm first (the member path). A group opened before joining is
-        /// never persisted locally, so the fetched referenced message is
-        /// resolved from the in-memory store instead.
         let referencedMessage = RealmDatabase.shared.retrieveSingleObject(
             ofType: Message.self,
             primaryKey: messageID
@@ -191,7 +180,6 @@ extension MessageContentViewModel
     }
 }
 
-
 //MARK: - Image cache
 extension MessageContentViewModel
 {
@@ -222,10 +210,9 @@ extension MessageContentViewModel
     {
         guard let message = self.message else {return}
         
-        /// message on creation is added to realm after this object is initiated, so check and delay observer
+        // See FootNote.swift - [95]
         if message.realm == nil {
-            /// messages of a group the user is not a member of are never
-            /// persisted locally: stop retrying instead of looping forever
+            // See FootNote.swift - [96]
             guard observeRetryCount < 10 else { return }
             observeRetryCount += 1
             
@@ -262,8 +249,7 @@ extension MessageContentViewModel
 {
     private func observeReplyToMessage()
     {
-        /// unmanaged referenced messages (group preview) never emit Realm
-        /// notifications, so there is nothing to observe
+        // See FootNote.swift - [97]
         guard let replyMessage = referencedMessage,
               replyMessage.realm != nil else {return}
         RealmDatabase.shared.observerObject(replyMessage)

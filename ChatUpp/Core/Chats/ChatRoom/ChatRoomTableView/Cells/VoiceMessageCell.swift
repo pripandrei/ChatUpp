@@ -30,9 +30,6 @@ final class VoiceMessageCell: UITableViewCell
     private var replyToMessageStackView: ReplyToMessageStackView?
     
     var onRelayoutNeeded: (() -> Void)?
-    /// Invoked when the waveform scrubber starts a horizontal drag; the chat
-    /// room uses it to revert the press-in feedback so scrubbing wins over
-    /// the message preview.
     var onWaveformScrubBegan: (() -> Void)?
 
     private lazy var messageSenderNameLabel: UILabel = {
@@ -73,10 +70,6 @@ final class VoiceMessageCell: UITableViewCell
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
-//    deinit {
-//        print("deinit VoiceMessageCell")
-//    }
     
     // MARK: - Setup
     private func setupBackgroundSelectionView() {
@@ -133,7 +126,6 @@ final class VoiceMessageCell: UITableViewCell
         messageLayoutConfiguration = layoutConfiguration
         contentViewModel = viewModel.messageContainerViewModel!
         
-        // Set background color
         containerView.backgroundColor = cellViewModel.messageAlignment == .right ?
         ColorScheme.outgoingMessageBackgroundColor : ColorScheme.incomingMessageBackgroundColor
         
@@ -232,14 +224,12 @@ final class VoiceMessageCell: UITableViewCell
     
     // MARK: - Reply Message
 
-    // Update setupMessageToReplyView:
     private func setupMessageToReplyView()
     {
         guard let senderName = contentViewModel.referencedMessageSenderName else {
             return
         }
         
-        // Create fresh every time (matches your pattern for messageLabel, messageImageView)
         let margins: UIEdgeInsets = .init(top: 2, left: 0, bottom: 4, right: 0)
         self.replyToMessageStackView = ReplyToMessageStackView(margin: margins)
         
@@ -295,8 +285,6 @@ final class VoiceMessageCell: UITableViewCell
     
     // MARK: - Updates
     private func updateMessage(fieldValue: MessageObservedProperty) {
-        /// seen status updates are applied immediately - see
-        /// `TextImageMessageCell.updateMessage` for the reasoning
         switch fieldValue {
         case .messageSeen, .seenBy:
             messageComponentsView.messageComponentsStackView.setNeedsLayout()
@@ -454,10 +442,7 @@ extension VoiceMessageCell: MessageCellSeenable {}
 
 extension VoiceMessageCell
 {
-    /// The leading square of the audio panel is the play button. A simple tap
-    /// there only toggles playback, so the press-in feedback must never start
-    /// on it; a hold still runs through the table's long press into the
-    /// message preview.
+    // See FootNote.swift - [101]
     func excludesPressFeedback(at pointInCell: CGPoint) -> Bool
     {
         guard let panel = playbackControlPanelUIView else { return false }

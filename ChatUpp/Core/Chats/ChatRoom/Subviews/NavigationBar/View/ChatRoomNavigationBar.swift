@@ -8,7 +8,6 @@
 import UIKit
 import Combine
 
-
 // MARK: - SETUP NAVIGATION BAR ITEMS
 final class ChatRoomNavigationBar
 {
@@ -64,9 +63,7 @@ final class ChatRoomNavigationBar
         
         viewController.navigationItem.rightBarButtonItem = barButtonItem
         if #available(iOS 26.0, *) {
-//            viewController.navigationItem.rightBarButtonItem?.hidesSharedBackground = true
         } else {
-            // Fallback on earlier versions
         }
         
         self.navImage = imageView
@@ -117,7 +114,6 @@ final class ChatRoomNavigationBar
 }
 
 //MARK: - Navigation items conteiner view
-//
 extension ChatRoomNavigationBar
 {
     final class NavigationTitleContainer: UIView {
@@ -154,7 +150,6 @@ extension ChatRoomNavigationBar
             
             stackView.axis = .vertical
             stackView.alignment = .center
-//            stackView.distribution = .fillEqually
             
             stackView.translatesAutoresizingMaskIntoConstraints = false
             addSubview(stackView)
@@ -188,8 +183,6 @@ extension ChatRoomNavigationBar
         }
         
         private func setupSelf() {
-//            let tapGesture = UITapGestureRecognizer(target: self, action: #selector(animateProfileImage))
-//            addGestureRecognizer(tapGesture)
 
             contentMode                               = .scaleToFill
             clipsToBounds                             = true

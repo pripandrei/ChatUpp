@@ -8,9 +8,6 @@
 import Foundation
 import UIKit
 
-/// View that appears above inputBarContainer when reply/edit action option on a message is selected
-
-
 final class InputBarHeaderView: UIView {
     
     // MARK: - Properties
@@ -43,9 +40,6 @@ final class InputBarHeaderView: UIView {
     // MARK: - Setup
     func setupSubviews() {
         backgroundColor = .clear
-//        self.blurEffectView = addBlurEffect(style: .systemThinMaterialDark,
-//                                            backgroundColor: ColorScheme.inputBarMessageContainerBackgroundColor,
-//                                            alpha: 0.7)
         setupSelfHeightConstraint()
         setupTitleLabel()
         setupSubtitleLabel()
@@ -258,11 +252,6 @@ extension InputBarHeaderView
         {
             if case .image(_) = self { return true}
             return false
-//            switch self
-//            {
-//            case .image(_): return true
-//            default: return false
-//            }
         }
     }
 }

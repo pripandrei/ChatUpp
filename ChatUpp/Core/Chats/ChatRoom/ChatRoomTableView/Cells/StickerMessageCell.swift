@@ -12,12 +12,7 @@ final class StickerMessageCell: UITableViewCell
 {
     // MARK: - Row size
     
-    /// Row height a sticker message cell always occupies: 170pt sticker view
-    /// + container margins (top 6 / bottom 12) + 3pt bottom gap.
-    /// Since the size is fixed, it can be given to the table as an exact
-    /// row estimate (see `estimatedHeightForRowAt`), instead of leaving the
-    /// ~44pt default estimate - the big estimate-vs-real gap was what made
-    /// sticker-heavy chats open offset a few messages above the bottom.
+    // See FootNote.swift - [86]
     static let fixedRowHeight: CGFloat = 191
     
     // MARK: - Properties
@@ -71,14 +66,11 @@ final class StickerMessageCell: UITableViewCell
     
     deinit {
         FrameTicker.shared.remove(self)
-//        stickerView.cleanup(withBufferDestruction: true)
         stickerComponentsView.cleanupContent()
         replyToMessageStackView?.removeFromSuperview()
         replyToMessageStackView = nil
-//        print("deinit StickerMessageCell")
     }
 
-    
     // MARK: - Setup
     private func setupBackgroundSelectionView() {
         let selectedView = UIView()
@@ -107,7 +99,7 @@ final class StickerMessageCell: UITableViewCell
         self.contentContainerViewTrailingConstraint = containerView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -20)
         
         containerView.topAnchor.constraint(equalTo: contentView.topAnchor).isActive = true
-        // Don't set any width constraint here - let adjustStickerAlignment handle it
+        // See FootNote.swift - [87]
     }
     
     private func setupSticker() {
@@ -247,8 +239,6 @@ final class StickerMessageCell: UITableViewCell
     
     // MARK: - Updates
     private func updateMessage(fieldValue: MessageObservedProperty) {
-        /// seen status updates are applied immediately - see
-        /// `TextImageMessageCell.updateMessage` for the reasoning
         switch fieldValue {
         case .messageSeen, .seenBy:
             stickerComponentsView.messageComponentsStackView.setNeedsLayout()
@@ -319,17 +309,11 @@ final class StickerMessageCell: UITableViewCell
         }
         
         stickerView.cleanup(withBufferDestruction: false)
-        // Layout with no animation
         UIView.performWithoutAnimation {
             self.contentView.layoutIfNeeded()
         }
     }
     
-//    override func prepareForReuse() {
-//        super.prepareForReuse()
-//        // Views stay in place - just cleanup data
-//        FrameTicker.shared.remove(self)
-//    }
 }
 
 // MARK: - Avatar Management
@@ -422,7 +406,7 @@ extension StickerMessageCell: FrameTickRecievable
 // MARK: - Protocol Conformances
 extension StickerMessageCell: TargetPreviewable
 {
-    var contentContainer: UIView! { // fix this
+    var contentContainer: UIView! {
         return containerView
     }
 }

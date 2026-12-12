@@ -77,22 +77,18 @@ final class GreetingView: UIView
         let spacing: CGFloat = 8
         
         NSLayoutConstraint.activate([
-            // Title Label
             titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: paddingTop),
             titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: paddingSides),
             titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -paddingSides),
             
-            // Subtitle Label
             subTitle.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: spacing),
             subTitle.leadingAnchor.constraint(equalTo: leadingAnchor, constant: paddingSides),
             subTitle.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -paddingSides),
             
-            // Lottie View
             greetingStickerView.topAnchor.constraint(equalTo: subTitle.bottomAnchor, constant: spacing),
             greetingStickerView.centerXAnchor.constraint(equalTo: centerXAnchor),
             greetingStickerView.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -paddingTop),
             
-            // Maintain aspect ratio: width = height
             greetingStickerView.widthAnchor.constraint(equalTo: greetingStickerView.heightAnchor)
         ])
     }
@@ -126,7 +122,6 @@ final class GreetingView: UIView
     deinit
     {
         cleanup()
-//        print("deinit GreetingView")
     }
 }
 
@@ -135,12 +130,6 @@ extension GreetingView: FrameTickRecievable
     func didReceiveFrameTick(deltaTime: TimeInterval)
     {
         guard !isRendering else { return }
-
-        //  Drop frames if renderer lags
-//        if CACurrentMediaTime() - lastRenderTime < (1.0 / 60.0)
-//        {
-//            return
-//        }
 
         lastRenderTime = CACurrentMediaTime()
         isRendering = true

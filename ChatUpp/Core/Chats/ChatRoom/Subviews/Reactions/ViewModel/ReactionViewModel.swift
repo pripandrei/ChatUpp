@@ -21,8 +21,7 @@ class ReactionViewModel: SwiftUI.ObservableObject
         self.reactionsCount = countReactions(validReactions)
     }
     
-    /// Reactions of messages that were never persisted locally (e.g. a group
-    /// the user is not a member of) are unmanaged and cannot be frozen.
+    // See FootNote.swift - [138]
     private func snapshot(of reaction: Reaction) -> Reaction?
     {
         guard !reaction.isInvalidated else { return nil }
@@ -59,19 +58,15 @@ class ReactionViewModel: SwiftUI.ObservableObject
         original: inout [Reaction],
         with incoming: [Reaction]
     ) {
-        // Snapshot emojis (value types = safe)
         let incomingEmojis = incoming.map(\.emoji)
         let incomingEmojiSet = Set(incomingEmojis)
 
-        // Remove invalid / missing reactions
         original.removeAll { reaction in
             reaction.isInvalidated || !incomingEmojiSet.contains(reaction.emoji)
         }
 
-        // Snapshot original emojis AFTER removal
         let originalEmojiSet = Set(original.map(\.emoji))
 
-        // Append new reactions
         for reaction in incoming where !reaction.isInvalidated {
             if !originalEmojiSet.contains(reaction.emoji),
                let reactionSnapshot = snapshot(of: reaction) {
@@ -80,4 +75,3 @@ class ReactionViewModel: SwiftUI.ObservableObject
         }
     }
 }
-

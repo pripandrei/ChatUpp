@@ -9,7 +9,6 @@ import UIKit
 import YYText
 
 //MARK: Stack view that presents message which was replied to
-//
 final class ReplyToMessageStackView: UIStackView
 {
     private var replyInnerStackView: ReplyInnerStackView = ReplyInnerStackView()
@@ -37,18 +36,13 @@ final class ReplyToMessageStackView: UIStackView
     private func setupSelf(margins: UIEdgeInsets = .zero)
     {
         axis = .vertical
-//        spacing = 5
         isLayoutMarginsRelativeArrangement = true
         layoutMargins = margins
         addArrangedSubview(replyInnerStackView)
         
-        // image should always fit
         imageView.setContentHuggingPriority(.required, for: .horizontal)
         imageView.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-        // Label should be flexible
-//        messageLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
-//        messageLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
     
     func configure(senderName: String,
@@ -183,11 +177,10 @@ class ReplyMessageLabel: UILabel
     override var intrinsicContentSize: CGSize
     {
         var contentSize = super.intrinsicContentSize
-        // Add text insets
         contentSize.height += textInset.top + textInset.bottom
         contentSize.width += textInset.left + textInset.right
         
-        // Compensate for alignment rect insets (subtract negative values = add positive)
+        // See FootNote.swift - [99]
         contentSize.height -= rectInset.top + rectInset.bottom
         contentSize.width -= rectInset.left + rectInset.right
         
@@ -243,29 +236,3 @@ extension ReplyMessageLabel
         return attributedText
     }
 }
-
-
-//
-//extension ReplyToMessageStackView
-//{
-//    func createReplyMessageAttributedText(
-//        with senderName: String,
-//        messageText: String
-//    ) -> NSMutableAttributedString
-//    {
-//        let boldAttributeForName: [NSAttributedString.Key: Any] = [
-//            .font: UIFont.boldSystemFont(ofSize: 13),
-//            .foregroundColor: UIColor.white
-//        ]
-//        let boldAttributeForText: [NSAttributedString.Key: Any] = [
-//            .font: UIFont.systemFont(ofSize: 13),
-//            .foregroundColor: UIColor.white
-//        ]
-//        let attributedText = NSMutableAttributedString(string: senderName, attributes: boldAttributeForName)
-//        let replyMessageAttributedText = NSAttributedString(string: " \n\(messageText)", attributes: boldAttributeForText)
-//        attributedText.append(replyMessageAttributedText)
-//
-//        return attributedText
-//    }
-//}
-//

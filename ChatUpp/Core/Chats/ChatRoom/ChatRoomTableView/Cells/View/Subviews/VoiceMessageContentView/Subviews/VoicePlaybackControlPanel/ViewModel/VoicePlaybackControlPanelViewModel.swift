@@ -46,7 +46,6 @@ final class VoicePlaybackControlPanelViewModel: SwiftUI.ObservableObject
     {
         audioManager.$currentlyLoadedAudioURL
             .combineLatest(audioManager.$isAudioPlaying)
-//            .dropFirst()
             .sink { [weak self] currentAudioURL, isPlaying in
                 guard let self else {return}
                 

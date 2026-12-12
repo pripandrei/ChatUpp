@@ -84,7 +84,6 @@ final class TextImageMessageContentView: ContainerView, RelayoutNotifying
     }
 }
 
-
 //MARK: - message container configuration
 extension TextImageMessageContentView
 {
@@ -111,7 +110,6 @@ extension TextImageMessageContentView
         viewModel.messagePropertyUpdateSubject
             .receive(on: DispatchQueue.main)
             .sink { [weak self] propery in
-//                if message.isInvalidated { return }
                 self?.updateMessage(fieldValue: propery)
             }.store(in: &subscribers)
     }
@@ -171,7 +169,6 @@ extension TextImageMessageContentView
     }
 }
 
-
 //MARK: Setup Message container components (timestamp + edited + seen mark)
 extension TextImageMessageContentView
 {
@@ -215,7 +212,6 @@ extension TextImageMessageContentView
             messageImageView.widthAnchor.constraint(equalToConstant: size.width)
         ])
         
-       
     }
     
     private func setupSenderNameLabel()
@@ -234,7 +230,6 @@ extension TextImageMessageContentView
         messageSenderNameLabel.text = viewModel.messageSender?.name
     }
 }
-
 
 //MARK: Reply view update
 extension TextImageMessageContentView
@@ -265,11 +260,9 @@ extension TextImageMessageContentView
             self.messageLabel.messageUpdateType = .replyRemoved
             UIView.animate(withDuration: 0.3) {
                 self.replyToMessageStack.alpha = 0
-//                self.replyToMessageStack.isHidden = true
             } completion: { _ in
                 self.removeArrangedSubview(self.replyToMessageStack)
                 self.messageLabel.layoutIfNeeded()
-//                self.containerStackView.handleMessageLayout()
                 UIView.animate(withDuration: 0.3) {
                     self.superview?.layoutIfNeeded()
                 }
@@ -342,14 +335,11 @@ extension TextImageMessageContentView
                                                             height: containerSize.height),
                                       text: messageLabel.attributedText!)
         messageLabel.textLayout = textLayout
-//        applyMessagePadding(strategy: .initial)
     }
     
-    /// padding strategy
-    ///
     private func getMessagePaddingStrategy() -> TextPaddingStrategy
     {
-        let padding = 4.0 // additional safe space
+        let padding = 4.0
         let expectedLineWidth = self.messageLastLineTextWidth + self.messageComponentsView.componentsWidth
         
         guard expectedLineWidth < (maxMessageWidth - padding) else {
@@ -497,7 +487,6 @@ extension TextImageMessageContentView
         
         reactionUIView?.removeReaction(from: self)
         reactionUIView = nil
-//        layoutIfNeeded() // to relayout message label text
     }
     
     private func removeSubscriers()
@@ -506,8 +495,6 @@ extension TextImageMessageContentView
         subscribers.removeAll()
     }
 }
-
-
 
 //MARK: - enums
 extension TextImageMessageContentView
@@ -530,8 +517,6 @@ extension TextImageMessageContentView
         }
     }
 }
-
-
 
 // MARK: Message edit animation
 extension TextImageMessageContentView

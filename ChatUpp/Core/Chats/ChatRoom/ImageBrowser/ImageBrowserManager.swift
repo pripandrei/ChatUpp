@@ -39,7 +39,7 @@ final class SKPhotoBrowserManager
                                      initialPageIndex: initialIndex)
         browser.delegate = self
         
-        configureToolbar(for: browser) // ios 26 adds background to toolbar 🤷, set it to clear
+        configureToolbar(for: browser) // See FootNote.swift - [154]
         
         viewController.present(browser,
                                animated: true)
@@ -50,8 +50,7 @@ final class SKPhotoBrowserManager
         guard let toolbar = browser.view.subviews.first(where: { $0 is UIToolbar }) as? UIToolbar
         else { return }
         
-        /// iOS 26.0/26.1 logs unsatisfiable constraints for system bar button
-        /// items (fixed in 26.2), so use a custom view for the share button.
+        // See FootNote.swift - [109]
         if let items = toolbar.items,
            let actionIndex = items.firstIndex(where: { $0.action != nil })
         {
@@ -126,6 +125,6 @@ extension SKPhotoBrowserManager: SKPhotoBrowserDelegate
 extension SKLocalPhoto
 {
     func unloadUnderlyingImage() {
-        underlyingImage = nil   // release memory when scrolled offscreen
+        underlyingImage = nil
     }
 }

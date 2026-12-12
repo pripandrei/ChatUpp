@@ -104,7 +104,6 @@ struct ChatRoomInformationScreen: View
                 }
                 .listRowBackground(Color(ColorScheme.listCellBackgroundColor))
                 .headerProminence(.increased)
-//                .listRowInsets(.init(top: 10, leading: 20, bottom: 10, trailing: 0))
             }
             .scrollContentBackground(.hidden)
             .padding(.top, 38)
@@ -236,8 +235,6 @@ extension ChatRoomInformationScreen
                     Button("Leave", role: .destructive) {
                         Task {
                             try await viewModel.leaveGroup()
-                            // The chat room and this screen live on the outer
-                            // navigation stack; unwind both back to the tabs.
                             Utilities.windowRoot?.navigationController?.popToRootViewController(animated: true)
                         }
                     }
@@ -250,6 +247,4 @@ extension ChatRoomInformationScreen
 
 #Preview {
     ChatRoomInformationScreen(viewModel: ChatRoomInformationViewModel(chat: Chat(id: "CB3C83A8-2638-46EA-BE6B-A7274C08ED4E", participants: [ChatParticipant(userID: "DESg2qjjJPP20KQDWfKpJJnozv53", unseenMessageCount: 0)], recentMessageID: "Group created")))
-    //    ChatRoomInformationScreen()
 }
-

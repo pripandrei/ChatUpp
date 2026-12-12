@@ -9,7 +9,6 @@ import SwiftUI
 import AVFoundation
 import Combine
 
-
 // MARK: - Audio control panel
 struct VoicePlaybackControlPanelView: View
 {
@@ -105,10 +104,8 @@ extension VoicePlaybackControlPanelView
     }
 }
 
-
 #Preview {
     let url = Bundle.main.url(forResource: "Wolfgang", withExtension: "mp3")
     let samples = AudioSessionManager.shared.extractSamples(from: url ?? .desktopDirectory, targetSampleCount: 40)
     VoicePlaybackControlPanelView(audioFileURL: url ?? .desktopDirectory, audioSamples: samples, colorScheme: .init(backgroundColor: .accentColor, filledColor: .accentColor, unfilledColor: .accentColor, playButtonColor: .accentColor))
 }
-

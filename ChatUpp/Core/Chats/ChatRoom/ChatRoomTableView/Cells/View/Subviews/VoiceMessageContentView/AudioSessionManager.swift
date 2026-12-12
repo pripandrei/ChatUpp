@@ -28,7 +28,6 @@ extension AudioSessionManager: AVAudioRecorderDelegate
     }
 }
 
-
 extension AudioSessionManager: AVAudioPlayerDelegate
 {
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool)
@@ -56,7 +55,6 @@ class AudioSessionManager: NSObject, SwiftUI.ObservableObject
     
     private var timerCancellable: AnyCancellable?
     
-    // Lifecycle
     private override init()
     {
         super.init()
@@ -89,7 +87,6 @@ class AudioSessionManager: NSObject, SwiftUI.ObservableObject
         }
     }
     
-    // Utilities
     func getAudioDuration(from url: URL) async -> CMTime
     {
         do {
@@ -161,17 +158,17 @@ extension AudioSessionManager
         
         let settings: [String: Any] = [
             AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-            AVSampleRateKey: 44100,  // Standard sample rate
+            AVSampleRateKey: 44100,
             AVNumberOfChannelsKey: 1,
             AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
-            AVEncoderBitRateKey: 128000,  // 128 kbps bitrate
-            AVLinearPCMBitDepthKey: 16    // 16-bit depth
+            AVEncoderBitRateKey: 128000,
+            AVLinearPCMBitDepthKey: 16
         ]
         
         do {
             self.audioRecorder = try AVAudioRecorder(url: audioURL, settings: settings)
             self.audioRecorder?.delegate = self
-            self.audioRecorder?.isMeteringEnabled = true  // Enable metering if needed
+            self.audioRecorder?.isMeteringEnabled = true
             self.audioRecorder?.record()
             self.startRecordingTimer()
         } catch {
@@ -239,7 +236,6 @@ extension AudioSessionManager
         togglePlayPause()
     }
     
-   
     func play(audioURL: URL)
     {
         do
