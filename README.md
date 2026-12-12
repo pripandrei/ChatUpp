@@ -25,7 +25,7 @@
 
 <h2 align="center">See it in action</h2>
 
-| ![Voice messages](https://github.com/user-attachments/assets/d3988d75-f602-436f-9739-35ce9d4585a5) | ![Stickers](https://github.com/user-attachments/assets/0a1adab6-2853-473e-bd06-3d8b6a29521d) | ![Reactions and replies](https://github.com/user-attachments/assets/e2a611f1-5aac-440c-a75c-ef8e29773ebd) | ![Join a group](https://github.com/user-attachments/assets/286624ca-bd28-4318-9041-29b4769305c5) |
+| https://github.com/user-attachments/assets/d3988d75-f602-436f-9739-35ce9d4585a5 | https://github.com/user-attachments/assets/0a1adab6-2853-473e-bd06-3d8b6a29521d | https://github.com/user-attachments/assets/e2a611f1-5aac-440c-a75c-ef8e29773ebd | https://github.com/user-attachments/assets/286624ca-bd28-4318-9041-29b4769305c5 |
 | :---: | :---: | :---: | :---: |
 | **Voice messages**<br>[▶ Watch demo](https://github.com/user-attachments/assets/d3988d75-f602-436f-9739-35ce9d4585a5) | **Stickers**<br>[▶ Watch demo](https://github.com/user-attachments/assets/0a1adab6-2853-473e-bd06-3d8b6a29521d) | **Reactions and replies**<br>[▶ Watch demo](https://github.com/user-attachments/assets/e2a611f1-5aac-440c-a75c-ef8e29773ebd) | **Join a group**<br>[▶ Watch demo](https://github.com/user-attachments/assets/286624ca-bd28-4318-9041-29b4769305c5) |
 
