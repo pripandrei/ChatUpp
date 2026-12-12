@@ -157,6 +157,15 @@
 		75AD5EC32E7C9C020075377B /* MessageImageSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75AD5EC22E7C9BF60075377B /* MessageImageSize.swift */; };
 		75AD5EC52E7D7A470075377B /* StickerContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75AD5EC42E7D7A1B0075377B /* StickerContentView.swift */; };
 		75B48B572AF6837700A5FBFC /* ChatRoomRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75B48B562AF6837700A5FBFC /* ChatRoomRootView.swift */; };
+		32CF8B9CD6D742708854F2A1 /* ChatRoomTableViewFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29DB1375AF764F6CB4FBD898 /* ChatRoomTableViewFactory.swift */; };
+		D4554BDD3FBA4CDAB3CB0152 /* ChatRoomInputBarFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFDF47DFEEC643FEA4FA5E3B /* ChatRoomInputBarFactory.swift */; };
+		55066252103A414FB1504E5E /* ChatRoomInputBarMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AB03E472E004A918F504F57 /* ChatRoomInputBarMetrics.swift */; };
+		3CB31D1335CD464AA635B090 /* ChatRoomRootViewLayoutBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74806372312D428490F25EDC /* ChatRoomRootViewLayoutBuilder.swift */; };
+		66B0C0C35F55421893FA8EF2 /* ChatRoomVoiceRecordingPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 477A4C793D40419E8516CA4D /* ChatRoomVoiceRecordingPresenter.swift */; };
+		C73C36FCE0294C0780B11D41 /* ChatRoomStickerPanelHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46D3D2AEEFE3439A9F91C1E4 /* ChatRoomStickerPanelHandler.swift */; };
+		0320375096854736A87BE803 /* ChatRoomInputBarHeaderPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17B7BD09514F43B4A50EFB69 /* ChatRoomInputBarHeaderPresenter.swift */; };
+		5832D54666B048B589F8947D /* ChatRoomGreetingViewPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0AC4F4F97314003930D3DF7 /* ChatRoomGreetingViewPresenter.swift */; };
+		04B242C28AB64F19A2ED6CCC /* ChatRoomScrollBadgePresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 006E3FFB52784AAB99A74129 /* ChatRoomScrollBadgePresenter.swift */; };
 		75B48B592AFB2C4000A5FBFC /* ResultsTableController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75B48B582AFB2C4000A5FBFC /* ResultsTableController.swift */; };
 		75B5C4BA2A49AB0A00F63A5A /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75B5C4B92A49AB0A00F63A5A /* AppDelegate.swift */; };
 		75B5C4BC2A49AB0A00F63A5A /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75B5C4BB2A49AB0A00F63A5A /* SceneDelegate.swift */; };
@@ -387,6 +396,15 @@
 		75AD5EC22E7C9BF60075377B /* MessageImageSize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageImageSize.swift; sourceTree = "<group>"; };
 		75AD5EC42E7D7A1B0075377B /* StickerContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StickerContentView.swift; sourceTree = "<group>"; };
 		75B48B562AF6837700A5FBFC /* ChatRoomRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRoomRootView.swift; sourceTree = "<group>"; };
+		29DB1375AF764F6CB4FBD898 /* ChatRoomTableViewFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRoomTableViewFactory.swift; sourceTree = "<group>"; };
+		AFDF47DFEEC643FEA4FA5E3B /* ChatRoomInputBarFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRoomInputBarFactory.swift; sourceTree = "<group>"; };
+		1AB03E472E004A918F504F57 /* ChatRoomInputBarMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRoomInputBarMetrics.swift; sourceTree = "<group>"; };
+		74806372312D428490F25EDC /* ChatRoomRootViewLayoutBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRoomRootViewLayoutBuilder.swift; sourceTree = "<group>"; };
+		477A4C793D40419E8516CA4D /* ChatRoomVoiceRecordingPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRoomVoiceRecordingPresenter.swift; sourceTree = "<group>"; };
+		46D3D2AEEFE3439A9F91C1E4 /* ChatRoomStickerPanelHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRoomStickerPanelHandler.swift; sourceTree = "<group>"; };
+		17B7BD09514F43B4A50EFB69 /* ChatRoomInputBarHeaderPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRoomInputBarHeaderPresenter.swift; sourceTree = "<group>"; };
+		D0AC4F4F97314003930D3DF7 /* ChatRoomGreetingViewPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRoomGreetingViewPresenter.swift; sourceTree = "<group>"; };
+		006E3FFB52784AAB99A74129 /* ChatRoomScrollBadgePresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatRoomScrollBadgePresenter.swift; sourceTree = "<group>"; };
 		75B48B582AFB2C4000A5FBFC /* ResultsTableController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultsTableController.swift; sourceTree = "<group>"; };
 		75B5C4B62A49AB0A00F63A5A /* ChatUpp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ChatUpp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		75B5C4B92A49AB0A00F63A5A /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -1279,6 +1297,15 @@
 			isa = PBXGroup;
 			children = (
 				75B48B562AF6837700A5FBFC /* ChatRoomRootView.swift */,
+				29DB1375AF764F6CB4FBD898 /* ChatRoomTableViewFactory.swift */,
+				AFDF47DFEEC643FEA4FA5E3B /* ChatRoomInputBarFactory.swift */,
+				1AB03E472E004A918F504F57 /* ChatRoomInputBarMetrics.swift */,
+				74806372312D428490F25EDC /* ChatRoomRootViewLayoutBuilder.swift */,
+				477A4C793D40419E8516CA4D /* ChatRoomVoiceRecordingPresenter.swift */,
+				46D3D2AEEFE3439A9F91C1E4 /* ChatRoomStickerPanelHandler.swift */,
+				17B7BD09514F43B4A50EFB69 /* ChatRoomInputBarHeaderPresenter.swift */,
+				D0AC4F4F97314003930D3DF7 /* ChatRoomGreetingViewPresenter.swift */,
+				006E3FFB52784AAB99A74129 /* ChatRoomScrollBadgePresenter.swift */,
 			);
 			path = RootView;
 			sourceTree = "<group>";
@@ -2171,6 +2198,15 @@
 				75AD5EB92E7C557B0075377B /* MessageComponentsView.swift in Sources */,
 				759894D82E52645A003CF661 /* MessageNotificationBannerView.swift in Sources */,
 				75B48B572AF6837700A5FBFC /* ChatRoomRootView.swift in Sources */,
+				32CF8B9CD6D742708854F2A1 /* ChatRoomTableViewFactory.swift in Sources */,
+				D4554BDD3FBA4CDAB3CB0152 /* ChatRoomInputBarFactory.swift in Sources */,
+				55066252103A414FB1504E5E /* ChatRoomInputBarMetrics.swift in Sources */,
+				3CB31D1335CD464AA635B090 /* ChatRoomRootViewLayoutBuilder.swift in Sources */,
+				66B0C0C35F55421893FA8EF2 /* ChatRoomVoiceRecordingPresenter.swift in Sources */,
+				C73C36FCE0294C0780B11D41 /* ChatRoomStickerPanelHandler.swift in Sources */,
+				0320375096854736A87BE803 /* ChatRoomInputBarHeaderPresenter.swift in Sources */,
+				5832D54666B048B589F8947D /* ChatRoomGreetingViewPresenter.swift in Sources */,
+				04B242C28AB64F19A2ED6CCC /* ChatRoomScrollBadgePresenter.swift in Sources */,
 				756525C72A7FE49E005DC594 /* ChatsViewController.swift in Sources */,
 				75CB22982F28044200AFF45A /* SearchBarAppearance.swift in Sources */,
 				7574D2232DA84A940007A1D6 /* MessageMenuBuilder.swift in Sources */,

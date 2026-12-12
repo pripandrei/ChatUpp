@@ -13,365 +13,86 @@ import NVActivityIndicatorView
 import Combine
 import SwiftUI
 
+/// Composition root for the chat screen's view hierarchy. Component
+/// construction lives in the factories, constraint assembly in the layout
+/// builder, and feature behaviour in the presenters/handlers alongside this
+/// file; this class owns the subviews and forwards the public API.
 final class ChatRoomRootView: UIView
 {
     let contentOffsetSubject: PassthroughSubject = PassthroughSubject<Void, Never>()
     let cancelRecordingSubject: PassthroughSubject = PassthroughSubject<Void, Never>()
-    
-    private var sendMessageButtonPropertyAnimator: UIViewPropertyAnimator?
-    
-    private let inputBarViewsTopConstraintConstant: CGFloat = 7.0
-    private let inputBarButtonsSize: CGFloat = 39.6
-    
-    private(set) var inputBarHeader          : InputBarHeaderView?
-    private(set) var inputBarBottomConstraint: NSLayoutConstraint!
-    private(set) var textViewHeightConstraint: NSLayoutConstraint!
-    private(set) var inputBarStackView: UIStackView!
-    private(set) var inputBarStackLeadingConstraint: NSLayoutConstraint!
-    private(set) var actionButtonsContainer: UIView!
-    private var greetingViewCenterYConstraint: NSLayoutConstraint?
-    private var cancelButtonCenterXConstraint: NSLayoutConstraint?
-    private(set) var stickerCollectionViewTopConstraint: NSLayoutConstraint?
 
-    private(set) var stickerCollectionView: StickersPackCollectionView?
-
-    private var retiredStickerPanels: [StickersPackCollectionView] = []
-
-    private let bottomTransitionGlowView = UIView()
-    private let bottomTransitionGlowLayer: CAGradientLayer = {
-        let layer = CAGradientLayer()
-        layer.colors = [UIColor.black.withAlphaComponent(0).cgColor,
-                        UIColor.black.withAlphaComponent(0.40).cgColor,
-                        UIColor.black.withAlphaComponent(0.68).cgColor,
-                        UIColor.black.withAlphaComponent(0.78).cgColor]
-        layer.locations = [0, 0.15, 0.4, 1]
-        return layer
-    }()
-    private var textViewTrailingItem: UIButton!
-    private var textViewTrailingItemView: UIView!
-    private var textViewTrailingItemHeightConstraint: NSLayoutConstraint?
-    let trailingItemState = TrailingItemState()
-    private(set) var greetingView: GreetingView?
-    
-    private var recordingTimer: Timer?
-    private var recCounterLabel: UILabel?
-    private var recRedDotView: UIView?
-    private var recLabelsStackView: UIStackView?
-    private(set) var cancelRecButton: UIButton?
-    
-    private(set) var inputBarContainer: InputBarContainer = InputBarContainer()
-    
-    private(set) var textViewGlassBackground: UIVisualEffectView?
-    
-    private(set) var unseenMessagesBadge = {
-        let badge = UnseenMessagesBadge()
-        
-        badge.backgroundColor = ColorScheme.unseenMessagesBadgeBackgroundColor
-        badge.font = UIFont.systemFont(ofSize: 15)
-        badge.textColor = .white
-        badge.textAlignment = .center
-        badge.translatesAutoresizingMaskIntoConstraints = false
-        
-        return badge
-    }()
-    
-    lazy private(set) var tableView: UITableView = {
-        
-        let tableView                           = UITableView()
-        tableView.backgroundColor               = ColorScheme.appBackgroundColor
-        tableView.contentInset                  = UIEdgeInsets(top: 0, left: 0, bottom: 85, right: 0)
-        tableView.verticalScrollIndicatorInsets = UIEdgeInsets(top: 0, left: 0, bottom: 85, right: 0)
-        tableView.separatorStyle                = .none
-        tableView.sectionHeaderTopPadding       = 0
-        
-        // See FootNote.swift - [139]
-        if #available(iOS 26.0, *) {
-            tableView.topEdgeEffect.isHidden = true
-        }
-        
-        tableView.estimatedRowHeight            = UITableView.automaticDimension
-        tableView.rowHeight                     = UITableView.automaticDimension
-        tableView.isSkeletonable                = true
-        tableView.indicatorStyle                = .white
-        
-        tableView.backgroundView = createBackgroundView()
-        createBackgroundBlurEffect(for: tableView.backgroundView!)
-        
-        registerCells(for: tableView)
-        
-        return tableView
-    }()
-
-    private(set) lazy var messageTextView: MessageTextView = {
-        let messageTextView = MessageTextView()
-        
-        messageTextView.layer.cornerRadius                        = 15
-        messageTextView.font                                      = UIFont(name: "HelveticaNeue", size: 17)
-
-        // See FootNote.swift - [140]
-        let verticalInset = (inputBarButtonsSize - (messageTextView.font?.lineHeight ?? 0)) / 2
-        messageTextView.textContainerInset                        = .init(top: verticalInset,
-                                                                          left: 7,
-                                                                          bottom: verticalInset,
-                                                                          right: 50)
-        messageTextView.textColor                                 = ColorScheme.textFieldTextColor
-        messageTextView.isScrollEnabled                           = true
-        messageTextView.textContainer.maximumNumberOfLines        = 0
-        messageTextView.translatesAutoresizingMaskIntoConstraints = false
-        messageTextView.keyboardAppearance = .dark
-
-        if #available(iOS 26.0, *) {
-            messageTextView.backgroundColor = .clear
-        } else {
-            messageTextView.backgroundColor = ColorScheme.messageTextFieldBackgroundColor
-            messageTextView.layer.borderWidth = 0.4
-            messageTextView.layer.borderColor = #colorLiteral(red: 0.470990181, green: 0.3475213647, blue: 0.4823801517, alpha: 1).cgColor
-        }
-        
-        return messageTextView
-    }()
-    
-    lazy private(set) var sendMessageButton: UIButton = {
-        let sendMessageButton = UIButton()
-        if #available(iOS 26.0, *) {
-            sendMessageButton.configuration                  = .prominentGlass()
-            sendMessageButton.configuration?.image           = UIImage(systemName: "arrow.up")
-            sendMessageButton.tintColor                      = ColorScheme.sendMessageButtonBackgroundColor.withAlphaComponent(0.65)
-            sendMessageButton.configuration?.baseForegroundColor = .white
-            sendMessageButton.configuration?.cornerStyle     = .capsule
-        } else {
-            sendMessageButton.configuration                  = .filled()
-            sendMessageButton.configuration?.image           = UIImage(systemName: "arrow.up")
-            sendMessageButton.configuration?.baseBackgroundColor = ColorScheme.sendMessageButtonBackgroundColor
-        }
-        if #available(iOS 26.0, *) {} else {
-            sendMessageButton.clipsToBounds = true
-        }
-        sendMessageButton.isHidden                                  = true
-        sendMessageButton.translatesAutoresizingMaskIntoConstraints = false
-        return sendMessageButton
-    }()
-    
-    lazy private(set) var voiceRecButton: UIButton = {
-        let button = UIButton(type: .custom)
-
-        let originalImage = UIImage(named: "microphone_for_inputbar")
-        let imageSize = inputBarButtonsSize - 12
-        let targetSize = CGSize(width: imageSize, height: imageSize)
-        let resizedImage = originalImage?.resize(to: targetSize)
-
-        if #available(iOS 26.0, *) {
-            var config = UIButton.Configuration.glass()
-            config.image                 = resizedImage?.withRenderingMode(.alwaysTemplate)
-            config.baseForegroundColor   = .systemGray
-            config.cornerStyle           = .capsule
-            button.configuration         = config
-        } else {
-            var config = UIButton.Configuration.bordered()
-
-            config.image                 = resizedImage?.withRenderingMode(.alwaysTemplate)
-            config.baseForegroundColor   = .systemGray
-            config.baseBackgroundColor   = ColorScheme.messageTextFieldBackgroundColor
-
-            config.background.strokeColor = #colorLiteral(red: 0.470990181, green: 0.3475213647, blue: 0.4823801517, alpha: 1)
-            config.background.strokeWidth = 0.5
-            config.background.cornerRadius = inputBarButtonsSize / 2
-
-            button.configuration = config
-        }
-
-        button.adjustsImageSizeForAccessibilityContentSizeCategory = false
-        button.translatesAutoresizingMaskIntoConstraints = false
-        return button
-    }()
-    
-    lazy private(set) var addPictureButton: UIButton = {
-        let button = UIButton(type: .custom)
-
-        let symbolConfig = UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
-
-        if #available(iOS 26.0, *) {
-            var config = UIButton.Configuration.glass()
-            config.image                 = UIImage(systemName: "plus")?.withConfiguration(symbolConfig)
-            config.baseForegroundColor   = .systemGray
-            config.cornerStyle           = .capsule
-            button.configuration         = config
-        } else {
-            var config = UIButton.Configuration.bordered()
-
-            config.image                      = UIImage(systemName: "plus")?.withConfiguration(symbolConfig)
-            button.clipsToBounds              = true
-
-            config.background.strokeColor = #colorLiteral(red: 0.470990181, green: 0.3475213647, blue: 0.4823801517, alpha: 1)
-            config.background.strokeWidth = 0.5
-            config.background.cornerRadius = inputBarButtonsSize / 2
-
-            config.baseForegroundColor = .systemGray
-            config.baseBackgroundColor = ColorScheme.messageTextFieldBackgroundColor
-
-            button.configuration = config
-        }
-
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.adjustsImageSizeForAccessibilityContentSizeCategory = false
-
-        return button
-    }()
-    
-    private(set) var sendEditMessageButton: UIButton = {
-        let sendEditMessageButton = UIButton()
-        if #available(iOS 26.0, *) {
-            sendEditMessageButton.configuration                  = .prominentGlass()
-            sendEditMessageButton.configuration?.image           = UIImage(systemName: "checkmark")
-            sendEditMessageButton.tintColor                      = ColorScheme.sendMessageButtonBackgroundColor.withAlphaComponent(0.65)
-            sendEditMessageButton.configuration?.baseForegroundColor = .white
-            sendEditMessageButton.configuration?.cornerStyle     = .capsule
-        } else {
-            sendEditMessageButton.configuration                  = .filled()
-            sendEditMessageButton.configuration?.image           = UIImage(systemName: "checkmark")
-            sendEditMessageButton.configuration?.baseBackgroundColor = ColorScheme.sendMessageButtonBackgroundColor
-        }
-        if #available(iOS 26.0, *) {} else {
-            sendEditMessageButton.clipsToBounds = true
-        }
-        sendEditMessageButton.isHidden                                  = true
-        sendEditMessageButton.translatesAutoresizingMaskIntoConstraints = false
-        sendEditMessageButton.adjustsImageSizeForAccessibilityContentSizeCategory = false 
-        
-        return sendEditMessageButton
-    }()
-    
-    lazy private(set) var scrollBadgeButton: UIButton = {
-        let scrollToBottomBtn = UIButton(type: .custom)
-
-        let image = UIImage(named: "angle-arrow-down")
-        let imageSize = inputBarButtonsSize - 20
-        let targetSize = CGSize(width: imageSize, height: imageSize)
-        let resizedImage = image?.resize(to: targetSize)
-
-        if #available(iOS 26.0, *) {
-            scrollToBottomBtn.configuration = .glass()
-            scrollToBottomBtn.configuration?.image                 = resizedImage?.withRenderingMode(.alwaysTemplate)
-            scrollToBottomBtn.configuration?.baseForegroundColor   = .systemGray
-            scrollToBottomBtn.configuration?.cornerStyle           = .capsule
-        } else {
-            scrollToBottomBtn.configuration  = .bordered()
-
-            scrollToBottomBtn.configuration?.image                 = resizedImage?.withRenderingMode(.alwaysTemplate)
-            scrollToBottomBtn.configuration?.background.strokeColor = #colorLiteral(red: 0.470990181, green: 0.3475213647, blue: 0.4823801517, alpha: 1)
-            scrollToBottomBtn.configuration?.background.strokeWidth = 0.5
-            scrollToBottomBtn.configuration?.background.cornerRadius = inputBarButtonsSize / 2
-            scrollToBottomBtn.configuration?.baseForegroundColor   = .systemGray
-            scrollToBottomBtn.configuration?.baseBackgroundColor   = ColorScheme.messageTextFieldBackgroundColor
-        }
-
-        scrollToBottomBtn.translatesAutoresizingMaskIntoConstraints = false
-
-        scrollToBottomBtn.isHidden = true
-        scrollToBottomBtn.adjustsImageSizeForAccessibilityContentSizeCategory = false
-
-        return scrollToBottomBtn
-    }()
-    
-    private lazy var scrollBadgeLoadingIndicator: UIActivityIndicatorView = {
-        let spinner = UIActivityIndicatorView(style: .medium)
-        spinner.hidesWhenStopped = true
-        spinner.color = .systemGray
-        spinner.translatesAutoresizingMaskIntoConstraints = false
-        return spinner
-    }()
-
-    private var scrollBadgeArrowImage: UIImage?
-
-    func setScrollBadgeLoading(_ isLoading: Bool)
-    {
-        let button = scrollBadgeButton
-
-        if scrollBadgeLoadingIndicator.superview == nil
-        {
-            button.addSubview(scrollBadgeLoadingIndicator)
-            NSLayoutConstraint.activate([
-                scrollBadgeLoadingIndicator.centerXAnchor.constraint(equalTo: button.centerXAnchor),
-                scrollBadgeLoadingIndicator.centerYAnchor.constraint(equalTo: button.centerYAnchor)
-            ])
-        }
-
-        if isLoading
-        {
-            scrollBadgeLoadingIndicator.startAnimating()
-        } else {
-            scrollBadgeLoadingIndicator.stopAnimating()
-        }
-
-        UIView.transition(with: button,
-                          duration: 0.25,
-                          options: [.transitionCrossDissolve])
-        {
-            if isLoading
-            {
-                self.scrollBadgeArrowImage = button.configuration?.image
-                button.configuration?.image = nil
-            } else {
-                button.configuration?.image = self.scrollBadgeArrowImage
-            }
-        }
-    }
-
-    private(set) lazy var joinChatRoomButton: UIButton = {
-        let joinButton = UIButton()
-        joinButton.configuration                             = .plain()
-        joinButton.configuration?.title                      = "Join"
-        joinButton.configuration?.baseForegroundColor        = ColorScheme.actionButtonsTintColor
-        joinButton.translatesAutoresizingMaskIntoConstraints = false
-        
-        var attributedTitle = AttributedString("Join")
-        attributedTitle.font = UIFont.systemFont(ofSize: 18, weight: .semibold)
-        joinButton.configuration?.attributedTitle = attributedTitle
-        
-        return joinButton
-    }()
-  
-    private(set) lazy var joinActivityIndicator: NVActivityIndicatorView = {
-        let activityIndicator = NVActivityIndicatorView(frame: CGRect(x: 0, y: 0, width: 40, height: 40), type: .circleStrokeSpin, color: .link, padding: 2)
-        activityIndicator.translatesAutoresizingMaskIntoConstraints = false
-        return activityIndicator
-    }()
-    
-    private func setupScrollToBottomBtn() {
-        addSubview(scrollBadgeButton)
-        
-        scrollToBottomBtnBottomConstraint          = scrollBadgeButton.bottomAnchor.constraint(equalTo: inputBarContainer.topAnchor, constant: -10)
-        scrollToBottomBtnBottomConstraint.isActive = true
-
-        scrollBadgeButton.centerXAnchor.constraint(equalTo: actionButtonsContainer.centerXAnchor).isActive = true
-        scrollBadgeButton.heightAnchor.constraint(equalToConstant: inputBarButtonsSize).isActive                                        = true
-        scrollBadgeButton.widthAnchor.constraint(equalToConstant: inputBarButtonsSize).isActive                                         = true
-    }
+    var inputBarBottomConstraint: NSLayoutConstraint!
+    var textViewHeightConstraint: NSLayoutConstraint!
+    var inputBarStackView: UIStackView!
+    var inputBarStackLeadingConstraint: NSLayoutConstraint!
+    var actionButtonsContainer: UIView!
     var scrollToBottomBtnBottomConstraint: NSLayoutConstraint!
+
+    private var layoutBuilder: ChatRoomRootViewLayoutBuilder!
+    private var voiceRecordingPresenter: ChatRoomVoiceRecordingPresenter!
+    private var stickerPanelHandler: ChatRoomStickerPanelHandler!
+    private var inputBarHeaderPresenter: ChatRoomInputBarHeaderPresenter!
+    private var greetingViewPresenter: ChatRoomGreetingViewPresenter!
+    private var scrollBadgePresenter: ChatRoomScrollBadgePresenter!
+
+    var inputBarHeader: InputBarHeaderView? { inputBarHeaderPresenter.inputBarHeader }
+    var greetingView: GreetingView? { greetingViewPresenter.greetingView }
+    var stickerCollectionView: StickersPackCollectionView? { stickerPanelHandler.stickerCollectionView }
+    var stickerCollectionViewTopConstraint: NSLayoutConstraint? { stickerPanelHandler.stickerCollectionViewTopConstraint }
+    var trailingItemState: TrailingItemState { stickerPanelHandler.trailingItemState }
+    var trailingItemView: UIView! { stickerPanelHandler.textViewTrailingItemView }
+
+    private(set) var inputBarContainer: InputBarContainer = InputBarContainer()
+
+    var textViewGlassBackground: UIVisualEffectView?
+
+    private(set) var unseenMessagesBadge: UnseenMessagesBadge = ChatRoomInputBarFactory.makeUnseenMessagesBadge()
+
+    lazy private(set) var tableView: UITableView = {
+        ChatRoomTableViewFactory.makeTableView(backgroundImage: self.backgroungImage)
+    }()
+
+    private(set) lazy var messageTextView: MessageTextView = ChatRoomInputBarFactory.makeMessageTextView()
+
+    lazy private(set) var sendMessageButton: UIButton = ChatRoomInputBarFactory.makeSendMessageButton()
+
+    lazy private(set) var voiceRecButton: UIButton = ChatRoomInputBarFactory.makeVoiceRecButton()
+
+    lazy private(set) var addPictureButton: UIButton = ChatRoomInputBarFactory.makeAddPictureButton()
+
+    private(set) var sendEditMessageButton: UIButton = ChatRoomInputBarFactory.makeSendEditMessageButton()
+
+    lazy private(set) var scrollBadgeButton: UIButton = ChatRoomInputBarFactory.makeScrollBadgeButton()
+
+    private(set) lazy var joinChatRoomButton: UIButton = ChatRoomInputBarFactory.makeJoinChatRoomButton()
+
+    private(set) lazy var joinActivityIndicator: NVActivityIndicatorView = ChatRoomInputBarFactory.makeJoinActivityIndicator()
 
     var onInputBarHeaderHeightChange: (() -> Void)?
 
     // MARK: - LIFECYCLE
-    
+
     let backgroungImage: UIImage
-    
+
     init(backgroundImage: UIImage)
     {
         self.backgroungImage = backgroundImage
         // See FootNote.swift - [141]
         super.init(frame: UIScreen.main.bounds)
+        makeComponents()
         setupLayout()
     }
-    
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
     override func layoutSubviews()
     {
         super.layoutSubviews()
 
-        bottomTransitionGlowLayer.frame = bottomTransitionGlowView.bounds
+        layoutBuilder.updateBottomGlowFrame()
 
         // See FootNote.swift - [142]
         if #available(iOS 26.0, *) { return }
@@ -380,180 +101,135 @@ final class ChatRoomRootView: UIView
         sendEditMessageButton.layer.cornerRadius = sendEditMessageButton.bounds.height / 2
         scrollBadgeButton.layer.cornerRadius = scrollBadgeButton.bounds.size.width / 2
     }
-    
+
     deinit
     {
     }
 
-    // MARK: - SETUP CONSTRAINTS
-    
+    private func makeComponents()
+    {
+        layoutBuilder = ChatRoomRootViewLayoutBuilder(rootView: self)
+        voiceRecordingPresenter = ChatRoomVoiceRecordingPresenter(rootView: self)
+        stickerPanelHandler = ChatRoomStickerPanelHandler(rootView: self)
+        inputBarHeaderPresenter = ChatRoomInputBarHeaderPresenter(rootView: self)
+        greetingViewPresenter = ChatRoomGreetingViewPresenter(rootView: self)
+        scrollBadgePresenter = ChatRoomScrollBadgePresenter(rootView: self)
+    }
+
     private func setupLayout()
     {
-        setupTableViewConstraints()
-        setupInputBarContainerConstraints()
-        setupBottomTransitionGlow()
-        setupMessageTextViewConstraints()
-        setupInputBarStackView()
-        setupSendMessageBtnConstraints()
-        setupAudioRecordButtonConstraints()
-        setupSendEditMessageButtonConstraints()
-        setupScrollToBottomBtn()
-        setupUnseenMessageCounterBadgeConstraints()
-        setupJoinChatRoomButtonConstraints()
-        setupActivityIndicatorConstraint()
-        setupTextViewTrailingItem()
+        layoutBuilder.setupLayout()
+        stickerPanelHandler.setupTextViewTrailingItem()
     }
-    
+
+    // MARK: - Forwarded component API
+
+    func setScrollBadgeLoading(_ isLoading: Bool)
+    {
+        scrollBadgePresenter.setScrollBadgeLoading(isLoading)
+    }
+
     func setupGreetingView()
     {
-        self.greetingView = .init()
-        addSubview(greetingView!)
-        
-        greetingView?.translatesAutoresizingMaskIntoConstraints = false
-        
-        let centerYConstraint = greetingView!.centerYAnchor.constraint(equalTo: centerYAnchor)
-        self.greetingViewCenterYConstraint = centerYConstraint
-        
-        NSLayoutConstraint.activate([
-            centerYConstraint,
-            greetingView!.centerXAnchor.constraint(equalTo: centerXAnchor),
-            greetingView!.widthAnchor.constraint(equalTo: widthAnchor, multiplier: 0.6),
-            greetingView!.heightAnchor.constraint(equalTo: greetingView!.widthAnchor),
-        ])
+        greetingViewPresenter.setupGreetingView()
     }
-    
+
     func removeGreetingViewIfNeeded()
     {
-        guard self.greetingView != nil else {return}
-         
-        UIView.animate(withDuration: 0.4)
-        {
-            self.greetingView?.alpha = 0.0
-        } completion: { _ in
-            self.greetingView?.removeFromSuperview()
-            self.greetingView = nil
-        }
+        greetingViewPresenter.removeGreetingViewIfNeeded()
     }
-    
+
+    func toggleGreetingViewPosition(up: Bool, lineLift: CGFloat = 0)
+    {
+        greetingViewPresenter.toggleGreetingViewPosition(up: up, lineLift: lineLift)
+    }
+
+    func updateGreetingLineLift(_ lineLift: CGFloat)
+    {
+        greetingViewPresenter.updateGreetingLineLift(lineLift)
+    }
+
     func removeStickerView()
     {
-        guard let panel = stickerCollectionView else { return }
-        stickerCollectionView = nil
-        panel.removeFromSuperview()
-
-        // See FootNote.swift - [143]
-        guard tableView.isTracking || tableView.isDragging || tableView.isDecelerating else { return }
-        retiredStickerPanels.append(panel)
+        stickerPanelHandler.removeStickerView()
     }
 
     func releaseRetiredStickerPanelsIfIdle()
     {
-        guard !tableView.isTracking, !tableView.isDragging, !tableView.isDecelerating else { return }
-        retiredStickerPanels.removeAll()
-    }
-    
-    func showStickerIcon() {
-        setTrailingItem(.stickerItem)
+        stickerPanelHandler.releaseRetiredStickerPanelsIfIdle()
     }
 
-    // See FootNote.swift - [144]
+    func showStickerIcon()
+    {
+        stickerPanelHandler.showStickerIcon()
+    }
+
     func reconcileTrailingItemIcon()
     {
-        if stickerCollectionView != nil && !messageTextView.isFirstResponder {
-            setTrailingItem(.keyboardItem)
-        } else {
-            setTrailingItem(.stickerItem)
-        }
+        stickerPanelHandler.reconcileTrailingItemIcon()
     }
 
-    private func setTrailingItem(_ item: MessageTextViewTrailingItem)
+    func toggleVoiceRecButtonVisibility(_ isShown: Bool)
     {
-        trailingItemState.item = item
-
-        let image: UIImage?
-        let imageHeight: CGFloat
-        switch item
-        {
-        case .keyboardItem:
-            image = UIImage(systemName: "keyboard")?.withRenderingMode(.alwaysTemplate)
-            imageHeight = 17
-        case .stickerItem:
-            image = UIImage(named: "sticker_icon_5")?.withRenderingMode(.alwaysTemplate)
-            imageHeight = 23
-        }
-
-        textViewTrailingItem.setImage(image, for: .normal)
-        textViewTrailingItemHeightConstraint?.constant = imageHeight
+        voiceRecordingPresenter.toggleVoiceRecButtonVisibility(isShown)
     }
-    
-    // MARK: Private functions
-    
-    private func registerCells(for tableView: UITableView)
+
+    func setupVoiceRecUIComponents()
     {
-        tableView.register(TextImageMessageCell.self,
-                           forCellReuseIdentifier: ReuseIdentifire.ConversationTableCell.textImageMessage.identifire)
-        tableView.register(StickerMessageCell.self,
-                           forCellReuseIdentifier:  ReuseIdentifire.ConversationTableCell.stickerMessage.identifire)
-        tableView.register(VoiceMessageCell.self,
-                           forCellReuseIdentifier: ReuseIdentifire.ConversationTableCell.voiceMessage.identifire)
-        tableView.register(SkeletonViewCell.self,
-                           forCellReuseIdentifier: ReuseIdentifire.ConversationTableCell.messageSekeleton.identifire)
-        tableView.register(SectionDateHeaderView.self,
-                           forHeaderFooterViewReuseIdentifier: ReuseIdentifire.HeaderFooter.footer.identifire)
-        tableView.register(UnseenMessagesTitleTableViewCell.self,
-                           forCellReuseIdentifier: ReuseIdentifire.ConversationTableCell.unseenTitle.identifire)
-        tableView.register(MessageEventCell.self,
-                           forCellReuseIdentifier: ReuseIdentifire.ConversationTableCell.eventMessage.identifire)
+        voiceRecordingPresenter.setupVoiceRecUIComponents()
     }
-    
+
+    func destroyVoiceRecUIComponents()
+    {
+        voiceRecordingPresenter.destroyVoiceRecUIComponents()
+    }
+
+    func toggleMessageTextviewInteraction(isDisabled: Bool)
+    {
+        voiceRecordingPresenter.toggleMessageTextviewInteraction(isDisabled: isDisabled)
+    }
+
+    func updateRecCounterLabelText(with time: String)
+    {
+        voiceRecordingPresenter.updateRecCounterLabelText(with: time)
+    }
+
+    func setupInputBarHeaderView(mode: InputBarHeaderView.Mode)
+    {
+        inputBarHeaderPresenter.setupInputBarHeaderView(mode: mode)
+    }
+
+    func destroyInputBarHeaderView()
+    {
+        inputBarHeaderPresenter.destroyInputBarHeaderView()
+    }
+
+    func setBottomTransitionGlowVisible(_ visible: Bool)
+    {
+        layoutBuilder.setBottomTransitionGlowVisible(visible)
+    }
+
+    func resizeImage(_ image: UIImage, to size: CGSize) -> UIImage
+    {
+        ChatRoomTableViewFactory.resizeImage(image, to: size)
+    }
+
     // MARK: - Internal functions
-    
-    private var greetingKeyboardLift: CGFloat = 0
-    private var greetingLineLift: CGFloat = 0
-    
-    func toggleGreetingViewPosition(up: Bool, lineLift: CGFloat = 0)
-    {
-        let targetKeyboardLift: CGFloat = up ? -130 : 0
-        let targetLineLift: CGFloat = up ? lineLift : 0
 
-        // See FootNote.swift - [145]
-        guard greetingKeyboardLift != targetKeyboardLift || greetingLineLift != targetLineLift else { return }
-
-        self.greetingKeyboardLift = targetKeyboardLift
-        self.greetingLineLift = targetLineLift
-        
-        UIView.animate(withDuration: 0.3) {
-            self.greetingViewCenterYConstraint?.constant = self.greetingKeyboardLift + self.greetingLineLift
-            self.layoutIfNeeded()
-        }
-    }
-    
-    func updateGreetingLineLift(_ lineLift: CGFloat)
-    {
-        guard greetingKeyboardLift != 0 else {return}
-        self.greetingLineLift = lineLift
-        
-        // See FootNote.swift - [146]
-        UIView.animate(withDuration: 0.15) {
-            self.greetingViewCenterYConstraint?.constant = self.greetingKeyboardLift + self.greetingLineLift
-            self.layoutIfNeeded()
-        }
-    }
-    
     func updateInputBarBottomConstraint(toSize size: CGFloat) {
         self.inputBarBottomConstraint.constant = size
         self.layoutIfNeeded()
     }
-    
+
     func updateTableViewContentAttributes(isInputBarHeaderRemoved: Bool)
     {
         onInputBarHeaderHeightChange?()
     }
-    
+
     func setTextViewDelegate(to delegate: UITextViewDelegate) {
         messageTextView.delegate = delegate
     }
-    
+
     func setInputBarParametersVisibility(shouldHideJoinButton: Bool, shouldAnimate: Bool = false)
     {
         joinChatRoomButton.isHidden = shouldHideJoinButton
@@ -564,605 +240,9 @@ final class ChatRoomRootView: UIView
             self.messageTextView.isHidden = !shouldHideJoinButton
             self.voiceRecButton.isHidden = !shouldHideJoinButton
             self.addPictureButton.isHidden = !shouldHideJoinButton
-            self.textViewTrailingItemView.isHidden = !shouldHideJoinButton
+            self.trailingItemView.isHidden = !shouldHideJoinButton
             self.textViewGlassBackground?.isHidden = !shouldHideJoinButton
             self.layoutIfNeeded()
-        }
-    }
- 
-    func toggleVoiceRecButtonVisibility(_ isShown: Bool)
-    {
-        sendMessageButtonPropertyAnimator?.stopAnimation(true)
-        sendMessageButtonPropertyAnimator = nil
-        
-        let buttonToShow = isShown ? voiceRecButton : sendMessageButton
-        let buttonToHide = isShown ? sendMessageButton : voiceRecButton
-        
-        buttonToShow.isHidden = false
-        buttonToShow.transform = CGAffineTransform(scaleX: 0.01, y: 0.01)
-        
-        sendMessageButtonPropertyAnimator = UIViewPropertyAnimator.runningPropertyAnimator(
-            withDuration: 0.1,
-            delay: 0.0,
-            animations: {
-                buttonToHide.transform = CGAffineTransform(scaleX: 1.2, y: 1.2)
-            },
-            completion: { [weak self] _ in
-                self?.sendMessageButtonPropertyAnimator = UIViewPropertyAnimator.runningPropertyAnimator(
-                    withDuration: 0.2,
-                    delay: 0.0,
-                    animations: {
-                        buttonToHide.transform = CGAffineTransform(scaleX: 0.01, y: 0.01)
-                        buttonToShow.transform = .identity
-                    },
-                    completion: { _ in
-                        buttonToHide.isHidden = true
-                    }
-                )
-            }
-        )
-    }
-}
-
-//MARK: - Voice rec setup
-extension ChatRoomRootView
-{
-    func setupVoiceRecUIComponents()
-    {
-        toggleMessageTextviewInteraction(isDisabled: true)
-        createRecLabelsStackView()
-        resizeSendMessageButtonWithAnimation(aniamationState: .creation)
-        animateRecLabelsStackViewAppearance(animationState: .creation)
-        animateRedDotBlink()
-        setupCancelRecButton()
-        animateCancelButtonAppearnace(animationState: .creation)
-        animateTextViewResize(animationState: .creation)
-        animateStickerIconVisibility(animationState: .destruction)
-    }
-    
-    func destroyVoiceRecUIComponents()
-    {
-        resizeSendMessageButtonWithAnimation(aniamationState: .destruction)
-        animateCancelButtonAppearnace(animationState: .destruction)
-        animateRecLabelsStackViewAppearance(animationState: .destruction)
-        animateTextViewResize(animationState: .destruction)
-        animateStickerIconVisibility(animationState: .creation)
-        
-        executeAfter(seconds: 0.4) { [weak self] in
-            self?.recLabelsStackView?.arrangedSubviews.forEach { view in
-                self?.recLabelsStackView?.removeArrangedSubview(view)
-                view.removeFromSuperview()
-            }
-            self?.recLabelsStackView?.removeFromSuperview()
-            self?.cancelRecButton?.removeFromSuperview()
-            
-            self?.recLabelsStackView = nil
-            self?.recCounterLabel = nil
-            self?.recRedDotView = nil
-            self?.cancelRecButton = nil
-        }
-        toggleMessageTextviewInteraction(isDisabled: false)
-        cancelButtonCenterXConstraint = nil
-    }
-    
-    func toggleMessageTextviewInteraction(isDisabled: Bool)
-    {
-        messageTextView.isInputDisabled = isDisabled
-    }
-    
-    private func animateCancelButtonAppearnace(animationState: AnimationState)
-    {
-        self.layoutIfNeeded()
-        UIView.animate(withDuration: 0.2, delay: 0.0, animations: {
-            self.cancelRecButton?.alpha = animationState == .creation ? 1.0 : 0.0
-            self.cancelButtonCenterXConstraint?.constant = 20
-        })
-    }
-    
-    private func animateStickerIconVisibility(animationState: AnimationState)
-    {
-        UIView.animate(withDuration: 0.15) {
-            self.textViewTrailingItemView.alpha = animationState == .creation ? 1.0 : 0.0
-        }
-    }
-    
-    private func animateRecLabelsStackViewAppearance(animationState: AnimationState)
-    {
-        self.layoutIfNeeded()
-        UIView.animate(withDuration: 0.25) {
-            self.recLabelsStackView?.alpha = animationState == .creation ? 1.0 : 0.0
-        }
-    }
-    
-    private func resizeSendMessageButtonWithAnimation(aniamationState: AnimationState)
-    {
-        if aniamationState == .creation
-        {
-            UIView.animate(withDuration: 0.15)
-            {
-                self.voiceRecButton.transform = CGAffineTransform(scaleX: 0.01, y: 0.01)
-                self.sendMessageButton.isHidden = false
-                self.sendMessageButton.transform = CGAffineTransform(scaleX: 1.3, y: 1.3)
-            } completion: { _ in
-                UIView.animate(withDuration: 0.1, delay: 0.0, options: [.curveEaseIn]) {
-                    self.sendMessageButton.transform = CGAffineTransform(scaleX: 1.0, y: 1.0)
-                } completion: { _ in
-                    UIView.animate(withDuration: 0.1, delay: 0.0, options: [.curveEaseOut]) {
-                        self.sendMessageButton.transform = CGAffineTransform(scaleX: 1.1, y: 1.1)
-                    }
-                }
-                self.voiceRecButton.isHidden = true
-            }
-            
-            return
-        }
-        
-        self.voiceRecButton.isHidden = false
-        
-        UIView.animate(withDuration: 0.15)
-        {
-            self.sendMessageButton.transform = CGAffineTransform(scaleX: 0.01, y: 0.01)
-            self.voiceRecButton.transform = .identity
-        } completion: { _ in
-            self.sendMessageButton.isHidden = true
-        }
-    }
-    
-    private func animateRedDotBlink()
-    {
-        recRedDotView?.alpha = 1.0
-        
-        UIView.animate(withDuration: 0.5, delay: 0.3, options: [.repeat, .autoreverse])
-        {
-            self.recRedDotView?.alpha = 0.0
-        }
-    }
-    
-    private func animateTextViewResize(animationState: AnimationState)
-    {
-        UIView.animate(withDuration: 0.3, delay: 0.0, options: [.curveEaseOut])
-        {
-            self.inputBarStackLeadingConstraint.constant = animationState == .creation ? -30 : 20
-            self.addPictureButton.transform = animationState == .creation ? .init(translationX: -40, y: 0.0) : .identity
-            self.layoutIfNeeded()
-        }
-    }
-    
-    private func createRecLabelsStackView()
-    {
-        self.recLabelsStackView = UIStackView()
-        recLabelsStackView?.axis = .horizontal
-        recLabelsStackView?.spacing = 5
-        recLabelsStackView?.translatesAutoresizingMaskIntoConstraints = false
-        
-        self.recRedDotView = makeRecRedDotView()
-        self.recCounterLabel = makeRecCounterLabel()
-        
-        recLabelsStackView?.addArrangedSubview(self.recRedDotView!)
-        recLabelsStackView?.addArrangedSubview(self.recCounterLabel!)
-        recLabelsStackView?.alpha = 0.0
-        
-        inputBarContainer.addSubview(recLabelsStackView!)
-        
-        NSLayoutConstraint.activate([
-            recLabelsStackView!.leadingAnchor.constraint(equalTo: messageTextView.leadingAnchor, constant: 15),
-            recLabelsStackView!.centerYAnchor.constraint(equalTo: messageTextView.centerYAnchor),
-        ])
-    }
-    
-    func makeRecRedDotView() -> UIView
-    {
-        let dot = UIView()
-        dot.translatesAutoresizingMaskIntoConstraints = false
-        dot.backgroundColor = .red
-        dot.layer.cornerRadius = 5
-
-        NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: 10),
-            dot.heightAnchor.constraint(equalToConstant: 10)
-        ])
-
-        return dot
-    }
-    
-    func makeRecCounterLabel() -> UILabel
-    {
-        let label = UILabel()
-        label.numberOfLines = 1
-        label.text = "00:00"
-        label.font = UIFont.systemFont(ofSize: 14, weight: .medium)
-        label.textColor = .white
-        
-        return label
-    }
-    
-    private func setupCancelRecButton()
-    {
-        self.cancelRecButton = UIButton(type: .custom)
-        self.cancelRecButton?.setTitle("Cancel", for: .normal)
-        self.cancelRecButton?.titleLabel?.font = .systemFont(ofSize: 16, weight: .medium)
-        self.cancelRecButton?.setTitleColor(ColorScheme.actionButtonsTintColor, for: .normal)
-        self.cancelRecButton?.translatesAutoresizingMaskIntoConstraints = false
-        self.cancelRecButton?.addTarget(self, action: #selector(cancelVoiceRecording), for: .touchUpInside)
-        self.cancelRecButton?.alpha = 0.0
-        
-        inputBarContainer.addSubview(cancelRecButton!)
-        
-        self.cancelButtonCenterXConstraint = self.cancelRecButton!.centerXAnchor.constraint(
-            equalTo: messageTextView.centerXAnchor,
-            constant: 100
-        )
-        cancelButtonCenterXConstraint?.isActive = true
-        
-        NSLayoutConstraint.activate([
-            self.cancelRecButton!.centerYAnchor.constraint(equalTo: messageTextView.centerYAnchor),
-        ])
-    }
-    
-    @objc func cancelVoiceRecording()
-    {
-        self.cancelRecordingSubject.send()
-    }
-    
-    func updateRecCounterLabelText(with time: String)
-    {
-        recCounterLabel?.text = time
-    }
-}
-
-// MARK: - TextView trailing items
-extension ChatRoomRootView
-{
-    private func setupTextViewTrailingItem()
-    {
-        let button = UIButton(type: .system)
-        button.adjustsImageWhenHighlighted = false
-        button.tintColor = ColorScheme.textFieldPlaceholderColor
-        button.imageView?.contentMode = .scaleAspectFit
-        button.addTarget(self, action: #selector(trailingItemTapped), for: .touchUpInside)
-
-        self.textViewTrailingItem = button
-        self.textViewTrailingItemView = button
-        setTrailingItem(.stickerItem)
-
-        inputBarContainer.addSubview(button)
-
-        button.translatesAutoresizingMaskIntoConstraints = false
-
-        textViewTrailingItemHeightConstraint = button.heightAnchor.constraint(equalToConstant: 23)
-        NSLayoutConstraint.activate([
-            textViewTrailingItemHeightConstraint!,
-            button.widthAnchor.constraint(equalToConstant: 27),
-            button.trailingAnchor.constraint(equalTo: messageTextView.trailingAnchor, constant: -10),
-            button.centerYAnchor.constraint(equalTo: messageTextView.centerYAnchor),
-        ])
-    }
-
-    @objc private func trailingItemTapped()
-    {
-        let item = trailingItemState.item
-
-        switch item
-        {
-        case .stickerItem:
-            guard stickerCollectionView == nil else {
-                messageTextView.resignFirstResponder()
-
-                // See FootNote.swift - [148]
-                if let panel = stickerCollectionView {
-                    panel.setRenderingPaused(false)
-                    UIView.animate(withDuration: 0.27, delay: 0,
-                                   options: [.curveEaseInOut, .beginFromCurrentState]) {
-                        panel.transform = .identity
-                    }
-                }
-
-                setTrailingItem(.keyboardItem)
-                return
-            }
-            initiateStickersViewSetup()
-            contentOffsetSubject.send()
-        case .keyboardItem: initiateKeyboardItem()
-        }
-
-        setTrailingItem(item == .keyboardItem ? .stickerItem : .keyboardItem)
-    }
-    
-    private func initiateStickersViewSetup()
-    {
-        let stickerCollectionView = StickersPackCollectionView()
-        addSubview(stickerCollectionView)
-        self.stickerCollectionView = stickerCollectionView
-        
-        stickerCollectionView.translatesAutoresizingMaskIntoConstraints = false
-        
-        self.stickerCollectionViewTopConstraint = stickerCollectionView.topAnchor.constraint(equalTo: inputBarContainer.bottomAnchor, constant: -25)
-        
-        NSLayoutConstraint.activate([
-            stickerCollectionViewTopConstraint!,
-            stickerCollectionView.bottomAnchor.constraint(equalTo: self.bottomAnchor, constant: 3),
-            stickerCollectionView.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: 1),
-            stickerCollectionView.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: -1),
-        ])
-        self.layoutIfNeeded()
-
-        // See FootNote.swift - [149]
-        if messageTextView.isFirstResponder
-        {
-            let distance = bounds.height - stickerCollectionView.frame.minY
-            stickerCollectionView.transform = CGAffineTransform(translationX: 0, y: distance)
-        }
-    }
-
-    private func initiateKeyboardItem()
-    {
-        // See FootNote.swift - [150]
-        messageTextView.becomeFirstResponder()
-    }
-}
-
-// MARK: - SETUP EDIT VIEW
-extension ChatRoomRootView
-{
-    func setupInputBarHeaderView(mode: InputBarHeaderView.Mode)
-    {
-        if self.inputBarHeader == nil
-        {
-            inputBarHeader = InputBarHeaderView(mode: mode) 
-            setupInputBarHeaderConstraints()
-            inputBarHeader?.transform = CGAffineTransform(translationX: 0, y: 80)
-            self.layoutIfNeeded()
-            
-            UIView.animate(withDuration: 0.3)
-            {
-                self.inputBarContainer.pinBlurTopConstraint(to: self.inputBarHeader!)
-                self.inputBarHeader?.transform = .identity
-                self.scrollToBottomBtnBottomConstraint.constant -= 45
-                // See FootNote.swift - [151]
-                self.layoutIfNeeded()
-                self.updateTableViewContentAttributes(isInputBarHeaderRemoved: false)
-            }
-        } else {
-            self.inputBarHeader?.applyMode(mode)
-            self.inputBarHeader?.animateComponents(isUpdating: true)
-            if !mode.isImage && messageTextView.text.isEmpty && voiceRecButton.isHidden
-            {
-                toggleVoiceRecButtonVisibility(true)
-            }
-        }
-        
-        self.sendEditMessageButton.isHidden = !{
-            if case .edit = mode { return true }
-            return false
-        }()
-    }
-    
-    func destroyInputBarHeaderView() {
-        inputBarHeader?.removeSubviews()
-        inputBarHeader?.removeFromSuperview()
-        inputBarHeader = nil
-    }
-}
-
-// MARK: - SETUP SUBVIEW'S CONSTRAINTS
-extension ChatRoomRootView
-{
-    private func setupActivityIndicatorConstraint()
-    {
-        inputBarContainer.addSubview(joinActivityIndicator)
-        
-        NSLayoutConstraint.activate([
-            joinActivityIndicator.centerXAnchor.constraint(equalTo: inputBarContainer.centerXAnchor),
-            joinActivityIndicator.topAnchor.constraint(equalTo: inputBarContainer.topAnchor,constant: 10),
-        ])
-    }
-    
-    private func setupJoinChatRoomButtonConstraints()
-    {
-        inputBarContainer.addSubview(joinChatRoomButton)
-        
-        NSLayoutConstraint.activate([
-            joinChatRoomButton.centerXAnchor.constraint(equalTo: inputBarContainer.centerXAnchor),
-            joinChatRoomButton.topAnchor.constraint(equalTo: inputBarContainer.topAnchor,constant: 10),
-        ])
-    }
-    
-    private func setupUnseenMessageCounterBadgeConstraints()
-    {
-        scrollBadgeButton.addSubview(unseenMessagesBadge)
-        NSLayoutConstraint.activate([
-            unseenMessagesBadge.centerXAnchor.constraint(equalTo: scrollBadgeButton.centerXAnchor),
-            unseenMessagesBadge.topAnchor.constraint(equalTo: scrollBadgeButton.topAnchor, constant: -10),
-        ])
-    }
-    
-    private func setupInputBarContainerConstraints() {
-        self.addSubviews(inputBarContainer)
-        
-        inputBarBottomConstraint          = inputBarContainer.bottomAnchor.constraint(equalTo: self.bottomAnchor)
-        inputBarBottomConstraint.isActive = true
-        
-        let heightConstraint              = inputBarContainer.heightAnchor.constraint(equalToConstant: 80)
-        heightConstraint.isActive         = true
-        heightConstraint.priority         = .defaultLow
-        
-        NSLayoutConstraint.activate([
-            inputBarContainer.leadingAnchor.constraint(equalTo: self.leadingAnchor),
-            inputBarContainer.trailingAnchor.constraint(equalTo: self.trailingAnchor)
-        ])
-    }
-    
-    private func setupInputBarHeaderConstraints()
-    {
-        inputBarContainer.addSubview(inputBarHeader!)
-        inputBarContainer.bringSubviewToFront(inputBarHeader!)
-        
-        inputBarHeader!.translatesAutoresizingMaskIntoConstraints                                       = false
-        inputBarHeader!.leadingAnchor.constraint(equalTo: self.leadingAnchor,
-                                                 constant: 10).isActive                                 = true
-        inputBarHeader!.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -10).isActive = true
-        inputBarHeader!.bottomAnchor.constraint(equalTo: inputBarContainer.topAnchor).isActive          = true
-    }
-    
-    private func setupBottomTransitionGlow()
-    {
-        bottomTransitionGlowView.isUserInteractionEnabled = false
-        bottomTransitionGlowView.alpha = 0
-        bottomTransitionGlowView.layer.addSublayer(bottomTransitionGlowLayer)
-        insertSubview(bottomTransitionGlowView, belowSubview: inputBarContainer)
-
-        bottomTransitionGlowView.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            bottomTransitionGlowView.topAnchor.constraint(equalTo: inputBarContainer.topAnchor, constant: -24),
-            bottomTransitionGlowView.leadingAnchor.constraint(equalTo: self.leadingAnchor),
-            bottomTransitionGlowView.trailingAnchor.constraint(equalTo: self.trailingAnchor),
-            bottomTransitionGlowView.bottomAnchor.constraint(equalTo: self.bottomAnchor),
-        ])
-    }
-
-    func setBottomTransitionGlowVisible(_ visible: Bool)
-    {
-        bottomTransitionGlowView.alpha = visible ? 1 : 0
-    }
-
-    private func setupTableViewConstraints() {
-        self.addSubview(tableView)
-        
-        tableView.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            tableView.trailingAnchor.constraint(equalTo: self.trailingAnchor),
-            tableView.leadingAnchor.constraint(equalTo: self.leadingAnchor),
-            tableView.bottomAnchor.constraint(equalTo: self.bottomAnchor),
-            tableView.topAnchor.constraint(equalTo: self.topAnchor),
-        ])
-    }
-    
-    private func setupMessageTextViewConstraints()
-    {
-        if #available(iOS 26.0, *) {
-            let glassEffect = UIGlassEffect()
-            glassEffect.isInteractive = true
-
-            let glassBackground = UIVisualEffectView(effect: glassEffect)
-            glassBackground.clipsToBounds                  = true
-            glassBackground.layer.cornerRadius             = 18
-            glassBackground.layer.cornerCurve              = .continuous
-            glassBackground.translatesAutoresizingMaskIntoConstraints = false
-
-            // See FootNote.swift - [152]
-            glassBackground.contentView.addSubview(messageTextView)
-
-            NSLayoutConstraint.activate([
-                glassBackground.leadingAnchor.constraint(equalTo: messageTextView.leadingAnchor),
-                glassBackground.trailingAnchor.constraint(equalTo: messageTextView.trailingAnchor),
-                glassBackground.topAnchor.constraint(equalTo: messageTextView.topAnchor),
-                glassBackground.bottomAnchor.constraint(equalTo: messageTextView.bottomAnchor),
-            ])
-
-            textViewGlassBackground = glassBackground
-        }
-
-        textViewHeightConstraint           = messageTextView.heightAnchor.constraint(equalToConstant: inputBarButtonsSize)
-        textViewHeightConstraint.isActive  = true
-        textViewHeightConstraint.priority  = .required
-    }
-
-    private func setupInputBarStackView()
-    {
-        actionButtonsContainer = UIView()
-        actionButtonsContainer.translatesAutoresizingMaskIntoConstraints = false
-
-        let textViewItem = textViewGlassBackground ?? messageTextView
-
-        let stackView = UIStackView(arrangedSubviews: [addPictureButton, textViewItem, actionButtonsContainer])
-        stackView.axis             = .horizontal
-        stackView.alignment        = .top
-        stackView.spacing          = 8
-        stackView.translatesAutoresizingMaskIntoConstraints = false
-        inputBarContainer.addSubview(stackView)
-        inputBarStackView = stackView
-
-        inputBarStackLeadingConstraint           = stackView.leadingAnchor.constraint(equalTo: inputBarContainer.leadingAnchor, constant: 20)
-        inputBarStackLeadingConstraint.isActive  = true
-
-        NSLayoutConstraint.activate([
-            stackView.topAnchor.constraint(equalTo: inputBarContainer.topAnchor, constant: inputBarViewsTopConstraintConstant),
-            stackView.trailingAnchor.constraint(equalTo: inputBarContainer.trailingAnchor, constant: -20),
-            addPictureButton.widthAnchor.constraint(equalToConstant: inputBarButtonsSize),
-            addPictureButton.heightAnchor.constraint(equalToConstant: inputBarButtonsSize),
-            actionButtonsContainer.widthAnchor.constraint(equalToConstant: inputBarButtonsSize),
-            actionButtonsContainer.heightAnchor.constraint(equalToConstant: inputBarButtonsSize),
-            messageTextView.bottomAnchor.constraint(equalTo: inputBarContainer.bottomAnchor, constant: -inputBarContainer.bounds.height * 0.52),
-        ])
-    }
-    
-    private func setupSendMessageBtnConstraints() {
-        actionButtonsContainer.addSubview(sendMessageButton)
-
-        NSLayoutConstraint.activate([
-            sendMessageButton.leadingAnchor.constraint(equalTo: actionButtonsContainer.leadingAnchor),
-            sendMessageButton.topAnchor.constraint(equalTo: actionButtonsContainer.topAnchor),
-            sendMessageButton.trailingAnchor.constraint(equalTo: actionButtonsContainer.trailingAnchor),
-            sendMessageButton.bottomAnchor.constraint(equalTo: actionButtonsContainer.bottomAnchor),
-        ])
-    }
-
-    private func setupAudioRecordButtonConstraints()
-    {
-        actionButtonsContainer.addSubview(voiceRecButton)
-
-        NSLayoutConstraint.activate([
-            voiceRecButton.leadingAnchor.constraint(equalTo: actionButtonsContainer.leadingAnchor),
-            voiceRecButton.topAnchor.constraint(equalTo: actionButtonsContainer.topAnchor),
-            voiceRecButton.trailingAnchor.constraint(equalTo: actionButtonsContainer.trailingAnchor),
-            voiceRecButton.bottomAnchor.constraint(equalTo: actionButtonsContainer.bottomAnchor),
-        ])
-    }
-
-    private func setupSendEditMessageButtonConstraints() {
-        actionButtonsContainer.addSubview(sendEditMessageButton)
-
-        NSLayoutConstraint.activate([
-            sendEditMessageButton.leadingAnchor.constraint(equalTo: actionButtonsContainer.leadingAnchor),
-            sendEditMessageButton.topAnchor.constraint(equalTo: actionButtonsContainer.topAnchor),
-            sendEditMessageButton.trailingAnchor.constraint(equalTo: actionButtonsContainer.trailingAnchor),
-            sendEditMessageButton.bottomAnchor.constraint(equalTo: actionButtonsContainer.bottomAnchor),
-        ])
-    }
-}
-
-//MARK: - setup table view background
-extension ChatRoomRootView
-{
-    private func createBackgroundView() -> UIView
-    {
-        let view = UIView()
-        let backgroundImageView = UIImageView(image: backgroungImage)
-        backgroundImageView.contentMode = .scaleAspectFill
-        backgroundImageView.frame = view.bounds
-        backgroundImageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(backgroundImageView)
-        return view
-    }
-    
-    private func createBackgroundBlurEffect(for imageView: UIView)
-    {
-        let blurEffect = UIBlurEffect(style: .systemMaterialDark)
-        let blurEffectView = UIVisualEffectView(effect: blurEffect)
-        blurEffectView.alpha = 0.2
-        blurEffectView.frame = imageView.bounds
-        blurEffectView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        imageView.addSubview(blurEffectView)
-    }
-}
-
-extension ChatRoomRootView
-{
-    func resizeImage(_ image: UIImage, to size: CGSize) -> UIImage
-    {
-        let renderer = UIGraphicsImageRenderer(size: size)
-        return renderer.image { _ in
-            image.draw(in: CGRect(origin: .zero, size: size))
         }
     }
 }
