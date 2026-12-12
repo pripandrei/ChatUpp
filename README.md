@@ -7,9 +7,9 @@
 ---
 
 <p align="center">
-  A real-time iOS messenger built with Swift, UIKit and SwiftUI — private and group chats with text, photos,
-  <br>
-  voice messages and stickers, reactions and replies, live presence, search, and themes you can make your own.
+  A real-time messaging app for iOS built with Swift —<br>
+  private and group conversations, voice messages, stickers, photos and reactions,<br>
+  fast search, and themes to make every chat feel like yours.
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
   <img src="https://img.shields.io/badge/iOS-17%2B-007AFF" alt="iOS 17+">
   <img src="https://img.shields.io/badge/UIKit%20%2B%20SwiftUI-hybrid-5E5CE6" alt="UIKit and SwiftUI">
   <img src="https://img.shields.io/badge/Firebase-Auth%20%7C%20Firestore%20%7C%20Realtime-FFCA28?logo=firebase&logoColor=black" alt="Firebase">
-  <img src="https://img.shields.io/badge/status-work%20in%20progress-yellow" alt="Status: work in progress">
+  <img src="https://img.shields.io/badge/status-work%20in%20progress-yellow" alt="Status: stable">
 </p>
 
 ---
@@ -67,6 +67,7 @@
 
 ## Contents
 
+- [About](#about)
 - [Features](#features)
   - [Sign-in and registration](#sign-in-and-registration)
   - [Chats list](#chats-list)
@@ -78,12 +79,20 @@
 - [Tech stack](#tech-stack)
 - [Architecture](#architecture)
 - [Getting started](#getting-started)
-- [Cloud Functions](#cloud-functions)
 - [Project status](#project-status)
+- [License](#license)
+
+---
+
+## About
+
+ChatUpp is an iOS messenger focused on fast, expressive everyday conversations. It combines a UIKit core with SwiftUI screens, uses Firebase for authentication, real-time data, local Realm and remote Firestore databases along with supabase storage, Algolia for instant search across users/chats and other services and features.
+
+---
 
 ## Features
 
-### Sign-in and registration
+### 🔐  Sign-in and registration
 
 - **Email and password** sign-in and sign-up
 - **Google Sign-In** with token-based authentication against Firebase Auth
@@ -97,7 +106,7 @@
 </p>
 <p align="center"><sub>Sign-in options · Phone number sign-in</sub></p>
 
-### Chats list
+### 💬 Chats list
 
 Your home screen with every conversation in one place:
 
@@ -112,7 +121,7 @@ Your home screen with every conversation in one place:
 </p>
 <p align="center"><sub>The chats list</sub></p>
 
-### Private chats
+### 🗨️ Private chats
 
 A full-featured conversation screen built around a custom message layout engine:
 
@@ -133,7 +142,7 @@ A full-featured conversation screen built around a custom message layout engine:
 </p>
 <p align="center"><sub>Text, voice, photo and sticker messages</sub></p>
 
-### Group chats
+### 👥 Group chats
 
 - **Create a group** in a few steps: pick members (searching your users as you type), then set the group name and photo — with photo cropping built in
 - **Group info screen** — group photo, participant list and count, and tools to manage the group, including adding new members
@@ -149,7 +158,7 @@ A full-featured conversation screen built around a custom message layout engine:
 </p>
 <p align="center"><sub>Create a group · Add members · Group conversation · Group info</sub></p>
 
-### Search
+### 🔍 Search
 
 - Search across **people and groups** from the chats screen — results open the conversation, or a group preview you can join
 - Dev builds use **Algolia** indexes for fast user/group lookup; the app also searches locally against already-fetched users
@@ -159,7 +168,7 @@ A full-featured conversation screen built around a custom message layout engine:
 </p>
 <p align="center"><sub>Search people and groups</sub></p>
 
-### Themes and appearance
+### 🎨 Themes and appearance
 
 - Browse **theme packs** in a visual grid, preview each theme, and apply it in one tap
 - Themes restyle the whole app — chat backgrounds are full-screen artwork (images are downloaded and cached locally), so every conversation can have its own mood
@@ -170,7 +179,7 @@ A full-featured conversation screen built around a custom message layout engine:
 </p>
 <p align="center"><sub>Theme packs</sub></p>
 
-### Profile and settings
+### ⚙️ Profile and settings
 
 - **Edit profile** — change your name, username and profile photo
 - **Appearance** — jump straight to theme selection
@@ -188,8 +197,8 @@ A full-featured conversation screen built around a custom message layout engine:
 | Language | Swift 5 |
 | UI | UIKit (chat list, chat room) + SwiftUI (group creation, themes, profile screens) |
 | Architecture | MVVM with a Coordinator, service mediators and use-case services |
-| Backend | Firebase — Auth, Cloud Firestore, Realtime Database, Cloud Functions (Node.js) |
-| Presence | Realtime Database `is_active` / `last_seen`, synced to Firestore by Cloud Functions |
+| Backend | Firebase — Auth, Cloud Firestore, Realtime Database, Cloud Functions (Node.js, optional) |
+| Presence | Realtime Database `is_active` / `last_seen`, read directly by the app; optional Cloud Functions sync them to Firestore |
 | Local storage | Realm — message/chat caching, offline queue (`PendingMessageSyncService`) |
 | Media storage | Supabase Storage (photos, voice messages, avatars) |
 | Search | Algolia (Dev builds), with local search fallback |
@@ -222,10 +231,10 @@ ChatUpp/
 ├── Network/               # NetworkMonitor connectivity tracking
 ├── Services/              # Pending-message sync, cache, keyboard, permissions
 └── Firebase/              # Per-environment config (Dev / Prod), copied into the bundle at build time
-functions/                 # Firebase Cloud Functions (presence sync)
+functions/                 # Optional Firebase Cloud Functions (presence sync, Blaze plan)
 ```
 
-Realtime behaviour is layered on purpose: Firestore listeners drive chat content, Realm serves cached messages instantly (including offline), a `PendingMessageSyncService` flushes queued messages when `NetworkMonitor` reports connectivity again, and Cloud Functions keep Realtime presence and Firestore user documents in sync.
+Realtime behaviour is layered on purpose: Firestore listeners drive chat content, Realm serves cached messages instantly (including offline), a `PendingMessageSyncService` flushes queued messages when `NetworkMonitor` reports connectivity again, and presence is read directly from the Realtime Database. The optional Cloud Functions in `functions/` additionally mirror presence between the Realtime Database and Firestore (see Configure Firebase below).
 
 ## Getting started
 
@@ -245,27 +254,36 @@ open ChatUpp.xcworkspace
 
 Dependencies resolve automatically via Swift Package Manager. The local `FlagPhoneNumber` package lives in `Packages/`.
 
+> **Note:** a Firebase configuration file (`GoogleService-Info.plist`) is not included in this repository. Add your own — see [Configure Firebase](#Configure Firebase) below.
+    Also, Firebase Cloud Functions and the Algolia search extension are only available on the Blaze plan (default is Spark). Deploying the Cloud Functions is **optional for both schemes** (see below) — neither Dev nor Prod requires them, so prefer the Prod scheme for project review purposes to bypass the plan limits.
+
 ### 2. Configure Firebase
 
-The project has two environments — `Dev` and `Prod` — and a build phase copies the matching config into the app bundle:
+- Create a project in the [Firebase console](https://console.firebase.google.com/) and register an iOS app.
+- Place your `GoogleService-Info.plist` in `ChatUpp/Firebase/Dev` or `ChatUpp/Firebase/Prod` (matching environment folders are already in the repo).
+- In your Firebase console, enable these Auth providers: **Email/Password**, **Google**, and **Phone**
+- Deploy the security rules and indexes from the repo root:
+  ```bash
+  firebase deploy --only firestore:rules,firestore:indexes,database
+  ```
+- (Optional, both schemes — Blaze plan only) Deploy the Cloud Functions in `functions/` to sync presence between the Realtime Database and Firestore. The app works without them; deployment is per Firebase project (see `.firebaserc`):
+  ```bash
+  cd functions
+  npm install
+  firebase deploy --only functions                  # default («dev») project
+  firebase deploy --only functions --project prod   # «prod» project (optional)
+  ```
+- (Dev scheme only) Configure Algolia keys for the search features (see Configure search and storage below).
 
-- **Dev:** put your `GoogleService-Info.plist` in `ChatUpp/Firebase/Dev/`
-- **Prod:** put your `GoogleService-Info.plist` in `ChatUpp/Firebase/Prod/`
-
-In your Firebase console, enable these Auth providers: **Email/Password**, **Google**, and **Phone**. Deploy the bundled rules and indexes from the repo root:
-
-```bash
-firebase deploy --only firestore:rules,firestore:indexes,database
-```
 
 ### 3. Configure search and storage (optional)
 
 - **Algolia (Dev scheme):** add your application ID and search/admin keys to `ChatUpp/Firebase/Dev/APIKeys.plist` — Dev builds use Algolia for user/group search.
-- **Supabase Storage:** set your project URL and anon key in `ChatUpp/Supporting files/SupabaseConfig.swift` — media (photos, voice messages, avatars) is uploaded there.
+- **Supabase Storage:** preconfigured in `ChatUpp/Supporting files/SupabaseConfig.swift` with the author's project — media (photos, voice messages, avatars) works out of the box. To use your own, create a Supabase project with a `chatupp` storage bucket and replace the URL and anon key there.
 
 ### 4. Run
 
-Select the **`ChatUpp-Dev`** scheme and run on an iOS 17+ simulator or device. The `ChatUpp-Prod` scheme uses the Prod Firebase config instead.
+Select the the **`ChatUpp-Prod`** scheme and run on an iOS 17+ simulator or device. The `ChatUpp-Dev` scheme uses the Dev Firebase config instead. Prefer using Prod scheme
 
 Or from the terminal (defaults to the Dev scheme on the booted simulator):
 
@@ -274,16 +292,10 @@ Or from the terminal (defaults to the Dev scheme on the booted simulator):
 ./build.sh -p     # Prod
 ```
 
-## Cloud Functions
-
-Presence data lives in the Realtime Database and is mirrored into Firestore user documents by the functions in `functions/` (Node.js 18):
-
-```bash
-cd functions
-npm install
-firebase deploy --only functions
-```
-
 ## Project status
 
 ChatUpp is a personal project under active development — features land frequently, and the Dev/Prod split (separate bundle IDs and Firebase configs) mirrors how the app is actually built and shipped. Contributions and issues are welcome.
+
+## License
+
+ChatUpp is released under the [MIT License](LICENSE). Third-party dependencies retain their own licenses — see their respective `LICENSE` files (e.g. `Packages/FlagPhoneNumber/LICENSE`, Apache-2.0).
