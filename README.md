@@ -17,53 +17,17 @@
   <img src="https://img.shields.io/badge/iOS-17%2B-007AFF" alt="iOS 17+">
   <img src="https://img.shields.io/badge/UIKit%20%2B%20SwiftUI-hybrid-5E5CE6" alt="UIKit and SwiftUI">
   <img src="https://img.shields.io/badge/Firebase-Auth%20%7C%20Firestore%20%7C%20Realtime-FFCA28?logo=firebase&logoColor=black" alt="Firebase">
-  <img src="https://img.shields.io/badge/status-work%20in%20progress-yellow" alt="Status: stable">
+  <img src="https://img.shields.io/badge/status-stable-brightgreen" alt="Status: stable">
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT">
 </p>
 
 ---
 
 <h2 align="center">See it in action</h2>
 
-<table>
-<tr>
-<td align="center" width="25%">
-<video width="100%" poster="assets/readme/hero/posters/audio.webp" controls muted loop playsinline preload="metadata">
-<source src="assets/readme/hero/audio.mp4" type="video/mp4">
-</video>
-<br>
-<sub><b>Voice messages</b></sub>
-<br>
-<sub><a href="assets/readme/hero/audio.mp4">▶ Watch demo</a></sub>
-</td>
-<td align="center" width="25%">
-<video width="100%" poster="assets/readme/hero/posters/stickers_cut.webp" controls muted loop playsinline preload="metadata">
-<source src="assets/readme/hero/stickers_cut.mp4" type="video/mp4">
-</video>
-<br>
-<sub><b>Stickers</b></sub>
-<br>
-<sub><a href="assets/readme/hero/stickers_cut.mp4">▶ Watch demo</a></sub>
-</td>
-<td align="center" width="25%">
-<video width="100%" poster="assets/readme/hero/posters/group_this.webp" controls muted loop playsinline preload="metadata">
-<source src="assets/readme/hero/group_this.mp4" type="video/mp4">
-</video>
-<br>
-<sub><b>Reactions and replies</b></sub>
-<br>
-<sub><a href="assets/readme/hero/group_this.mp4">▶ Watch demo</a></sub>
-</td>
-<td align="center" width="25%">
-<video width="100%" poster="assets/readme/hero/posters/join_group_.webp" controls muted loop playsinline preload="metadata">
-<source src="assets/readme/hero/join_group_.mp4" type="video/mp4">
-</video>
-<br>
-<sub><b>Join a group</b></sub>
-<br>
-<sub><a href="assets/readme/hero/join_group_.mp4">▶ Watch demo</a></sub>
-</td>
-</tr>
-</table>
+| ![Voice messages](https://github.com/user-attachments/assets/d3988d75-f602-436f-9739-35ce9d4585a5) | ![Stickers](https://github.com/user-attachments/assets/0a1adab6-2853-473e-bd06-3d8b6a29521d) | ![Reactions and replies](https://github.com/user-attachments/assets/e2a611f1-5aac-440c-a75c-ef8e29773ebd) | ![Join a group](https://github.com/user-attachments/assets/286624ca-bd28-4318-9041-29b4769305c5) |
+| :---: | :---: | :---: | :---: |
+| **Voice messages**<br>[▶ Watch demo](https://github.com/user-attachments/assets/d3988d75-f602-436f-9739-35ce9d4585a5) | **Stickers**<br>[▶ Watch demo](https://github.com/user-attachments/assets/0a1adab6-2853-473e-bd06-3d8b6a29521d) | **Reactions and replies**<br>[▶ Watch demo](https://github.com/user-attachments/assets/e2a611f1-5aac-440c-a75c-ef8e29773ebd) | **Join a group**<br>[▶ Watch demo](https://github.com/user-attachments/assets/286624ca-bd28-4318-9041-29b4769305c5) |
 
 ## Contents
 
